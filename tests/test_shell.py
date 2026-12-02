@@ -1,3 +1,4 @@
+import io
 import unittest
 
 from minios.errors import E01, E99, MiniOSError
@@ -73,6 +74,60 @@ class ExecuteTests(unittest.TestCase):
         )
         self.assertTrue(self.shell.running)
         self.assertEqual(self.shell.execute("exit"), "")
+
+
+class RunLinesTests(unittest.TestCase):
+    def run_script(self, lines, shell=None):
+        out = io.StringIO()
+        shell = shell or Shell()
+        shell.run_lines(lines, out)
+        return out.getvalue()
+
+    def test_script_echoes_each_line_after_the_prompt(self):
+        self.assertEqual(
+            self.run_script(["foo", "help", "exit"]),
+            "minios> foo\n"
+            "ERR E01: unknown command 'foo' (type help)\n"
+            "minios> help\n"
+            "help  - list all commands\n"
+            "exit  - leave the shell\n"
+            "minios> exit\n",
+        )
+
+    def test_lines_after_exit_are_not_run(self):
+        self.assertEqual(self.run_script(["exit", "foo"]), "minios> exit\n")
+
+    def test_script_ending_without_exit_stops_cleanly(self):
+        self.assertEqual(
+            self.run_script(["foo"]),
+            "minios> foo\nERR E01: unknown command 'foo' (type help)\n",
+        )
+
+    def test_crlf_line_endings_are_stripped(self):
+        self.assertEqual(
+            self.run_script(["help\r\n", "exit\r\n"]),
+            "minios> help\n"
+            "help  - list all commands\n"
+            "exit  - leave the shell\n"
+            "minios> exit\n",
+        )
+
+    def test_blank_line_is_echoed_with_empty_prompt(self):
+        self.assertEqual(self.run_script(["", "exit"]), "minios> \nminios> exit\n")
+
+    def test_errors_do_not_stop_the_script(self):
+        shell = Shell()
+        shell.register("boom", "boom", "always crashes", boom)
+        self.assertEqual(
+            self.run_script(["boom", "bogus", "help me", "exit"], shell),
+            "minios> boom\n"
+            "ERR E99: internal error: RuntimeError: bad state\n"
+            "minios> bogus\n"
+            "ERR E01: unknown command 'bogus' (type help)\n"
+            "minios> help me\n"
+            "ERR E02: usage: help\n"
+            "minios> exit\n",
+        )
 
 
 if __name__ == "__main__":
