@@ -1,11 +1,13 @@
+import csv
 import json
 import platform
 import threading
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
-from . import advisor
-from .errors import E01, E02, E03, E06, E99, MiniOSError
+from . import advisor, banker, bench, memory, probe
+from .errors import E01, E02, E03, E04, E06, E99, MiniOSError
 from .pcb import State, parse_csv, parse_int, parse_name
 from .scheduler import format_schedule, simulate
 from .shell import Shell, check_length, parse_sched
@@ -135,6 +137,104 @@ def post_advise(shell, body):
     }
 
 
+def banker_state(shell):
+    if shell.banker is None:
+        raise MiniOSError(E06, "no bankers file loaded (use bankers <file>)")
+    return shell.banker
+
+
+def state_data(state):
+    return dict(asdict(state), need=banker.need_matrix(state))
+
+
+def matrix_text(body):
+    available, allocation, maximum = (field(body, key) for key in ("available", "allocation", "max"))
+    tables = (available, allocation, maximum)
+    if not all(isinstance(table, list) for table in tables) or not all(
+        isinstance(row, list) for row in (*allocation, *maximum)
+    ):
+        raise MiniOSError(E03, "available, allocation and max must be lists of numbers")
+    rows = [["available", *available], ["allocation"], *allocation, ["max"], *maximum]
+    return "\n".join(" ".join(str(value) for value in row) for row in rows)
+
+
+def post_bankers(shell, body):
+    if "path" in body:
+        shell.banker = banker.load_bankers(str(body["path"]))
+    else:
+        shell.banker = banker.parse_bankers(matrix_text(body))
+    result = banker.safety(shell.banker)
+    return {
+        "need": banker.need_matrix(shell.banker),
+        "safe": result.safe,
+        "sequence": result.sequence,
+        "steps": [asdict(step) for step in result.steps],
+    }
+
+
+def post_request(shell, body):
+    pid = int_field(body, "pid", 0)
+    vector = field(body, "request")
+    if not isinstance(vector, list):
+        raise MiniOSError(E03, "request must be a list of numbers")
+    state = banker_state(shell)
+    result = banker.request(state, pid, vector)
+    return {"verdict": result.verdict, "state": state_data(state)}
+
+
+def memory_data(shell):
+    snapshot = memory.require_memory(shell.memory).snapshot()
+    return dict(asdict(snapshot), text=memory.format_mem(snapshot))
+
+
+def get_mem(shell, body):
+    return memory_data(shell)
+
+
+def post_mem_init(shell, body):
+    shell.memory = memory.ContiguousMemory(int_field(body, "kb", 1))
+    return memory_data(shell)
+
+
+def post_malloc(shell, body):
+    pid, size = int_field(body, "pid", 0), int_field(body, "kb", 1)
+    memory.require_memory(shell.memory).malloc(pid, size, str(field(body, "fit")))
+    return memory_data(shell)
+
+
+def post_free(shell, body):
+    memory.require_memory(shell.memory).free(int_field(body, "pid", 0))
+    return memory_data(shell)
+
+
+def read_result(path):
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        raise MiniOSError(E04, f"cannot open '{path.as_posix()}'") from None
+
+
+def get_probe(shell, body):
+    folder = Path(probe.DEFAULT_OUT)
+    rows = list(csv.DictReader(read_result(folder / "probe.csv").splitlines()))
+    return {"rows": rows, "system": read_result(folder / "system.txt")}
+
+
+def get_bench(shell, body):
+    return {"rows": list(csv.DictReader(read_result(Path(bench.DEFAULT_OUT)).splitlines()))}
+
+
+def post_shell(shell, body):
+    line = str(field(body, "line"))
+    was_running = shell.running
+    output = shell.execute(line)
+    shell.running = was_running
+    if line.split() == ["reset"]:
+        shell.banker = None
+        shell.memory = None
+    return {"output": output}
+
+
 ROUTES = {
     ("GET", "/api/health"): get_health,
     ("GET", "/api/processes"): get_processes,
@@ -145,6 +245,15 @@ ROUTES = {
     ("POST", "/api/sched"): post_sched,
     ("POST", "/api/sched/compare"): post_compare,
     ("POST", "/api/advise"): post_advise,
+    ("POST", "/api/bankers"): post_bankers,
+    ("POST", "/api/request"): post_request,
+    ("GET", "/api/mem"): get_mem,
+    ("POST", "/api/mem/init"): post_mem_init,
+    ("POST", "/api/malloc"): post_malloc,
+    ("POST", "/api/free"): post_free,
+    ("GET", "/api/probe"): get_probe,
+    ("GET", "/api/bench"): get_bench,
+    ("POST", "/api/shell"): post_shell,
 }
 
 
