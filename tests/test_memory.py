@@ -158,6 +158,15 @@ class FreeTests(unittest.TestCase):
             memory.free(9)
         self.assertEqual((caught.exception.code, caught.exception.message), ("E07", "no block for pid 9"))
 
+    def test_free_of_none_or_text_is_e03_and_never_touches_a_hole(self):
+        memory = ContiguousMemory(100)
+        before = list(memory.regions)
+        for bad in (None, "x", -1):
+            with self.assertRaises(MiniOSError) as caught:
+                memory.free(bad)
+            self.assertEqual(caught.exception.code, "E03")
+        self.assertEqual(memory.regions, before)
+
     def test_pid_can_allocate_again_after_free(self):
         memory = ContiguousMemory(100)
         memory.malloc(1, 60, "first")

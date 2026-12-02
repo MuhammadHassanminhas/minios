@@ -93,6 +93,7 @@ class ContiguousMemory:
         return self.place(hole, pid, size_kb)
 
     def free(self, pid):
+        check_int("pid", pid, 0)
         block = self.block_of(pid)
         if block is None:
             raise MiniOSError(E07, f"no block for pid {pid}")
