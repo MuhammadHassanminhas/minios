@@ -179,6 +179,8 @@ class SrtfTest(unittest.TestCase):
     def test_equal_remaining_does_not_preempt(self):
         trace = scheduler.run_ticks(make((1, 0, 4), (2, 2, 2)), "srtf")
         self.assertEqual([tick.running for tick in trace], [1, 1, 1, 1, 2, 2])
+        self.assertEqual(trace[2].reason, "running")
+        self.assertEqual(trace[2].events, [{"pid": 2, "from": "NEW", "to": "READY"}])
 
     def test_preemption_is_recorded(self):
         tick = scheduler.run_ticks(SAMPLE, "srtf")[1]
