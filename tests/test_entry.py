@@ -16,6 +16,7 @@ HELP_BLOCK = (
     "kill <pid>  - terminate a process\n"
     "reset  - clear all state\n"
     "sched <algo> [quantum]  - simulate CPU scheduling\n"
+    "probe  - run the Linux process experiment\n"
     "exit  - leave the shell\n"
 )
 

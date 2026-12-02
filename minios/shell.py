@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from . import probe
 from .errors import E01, E02, E03, E04, E06, E09, E99, MiniOSError
 from .pcb import ProcessTable, State, format_table, parse_int, parse_name
 from .scheduler import format_schedule, simulate
@@ -15,6 +16,7 @@ except ImportError:
 PROMPT = "minios> "
 ALGORITHMS = ("fcfs", "sjf", "srtf", "rr", "priority")
 MAX_SCHED_TICKS = 200000
+PROBE_RUNS = 5
 SCHED_USAGE = "sched <algo> [quantum]"
 
 
@@ -70,6 +72,7 @@ class Shell:
         self.register("kill", "kill <pid>", "terminate a process", self.cmd_kill)
         self.register("reset", "reset", "clear all state", self.cmd_reset)
         self.register("sched", SCHED_USAGE, "simulate CPU scheduling", self.cmd_sched)
+        self.register("probe", "probe", "run the Linux process experiment", self.cmd_probe)
         self.register("exit", "exit", "leave the shell", self.cmd_exit)
 
     def register(self, name, usage, summary, handler):
@@ -155,6 +158,13 @@ class Shell:
             raise MiniOSError(E06, "no processes loaded (use load or spawn)")
         check_length(procs)
         return format_schedule(simulate(procs, algo, quantum))
+
+    def cmd_probe(self, args):
+        expect_args(args, 0, "probe")
+        out = probe.DEFAULT_OUT
+        rows = probe.run_probe(PROBE_RUNS, out)
+        files = f"{(out / 'probe.csv').as_posix()} and {(out / 'system.txt').as_posix()}"
+        return f"{probe.format_summary(rows)}\nwrote {len(rows)} rows to {files}"
 
     def cmd_exit(self, args):
         if args:
