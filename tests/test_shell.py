@@ -21,6 +21,17 @@ class ErrorTypeTests(unittest.TestCase):
         self.assertEqual(E99, "E99")
 
 
+HELP_TEXT = (
+    "help  - list all commands\n"
+    "load <file>  - load processes from a CSV file\n"
+    "ps  - show the process table\n"
+    "spawn <name> <arrival> <burst> <priority>  - add one process\n"
+    "kill <pid>  - terminate a process\n"
+    "reset  - clear all state\n"
+    "exit  - leave the shell"
+)
+
+
 def boom(args):
     raise RuntimeError("bad state")
 
@@ -49,10 +60,7 @@ class ExecuteTests(unittest.TestCase):
         self.assertTrue(self.shell.running)
 
     def test_help_lists_one_line_per_command(self):
-        self.assertEqual(
-            self.shell.execute("help"),
-            "help  - list all commands\nexit  - leave the shell",
-        )
+        self.assertEqual(self.shell.execute("help"), HELP_TEXT)
 
     def test_help_with_argument_is_e02(self):
         self.assertEqual(self.shell.execute("help me"), "ERR E02: usage: help")
@@ -94,9 +102,8 @@ class RunLinesTests(unittest.TestCase):
             "minios> foo\n"
             "ERR E01: unknown command 'foo' (type help)\n"
             "minios> help\n"
-            "help  - list all commands\n"
-            "exit  - leave the shell\n"
-            "minios> exit\n",
+            + HELP_TEXT
+            + "\nminios> exit\n",
         )
 
     def test_lines_after_exit_are_not_run(self):
@@ -111,10 +118,7 @@ class RunLinesTests(unittest.TestCase):
     def test_crlf_line_endings_are_stripped(self):
         self.assertEqual(
             self.run_script(["help\r\n", "exit\r\n"]),
-            "minios> help\n"
-            "help  - list all commands\n"
-            "exit  - leave the shell\n"
-            "minios> exit\n",
+            "minios> help\n" + HELP_TEXT + "\nminios> exit\n",
         )
 
     def test_blank_line_is_echoed_with_empty_prompt(self):
@@ -291,6 +295,90 @@ class FormatTableTests(unittest.TestCase):
     def test_rows_follow_table_order_not_pid_order(self):
         lines = format_table([PCB(7, "B", 0, 1, 0), PCB(2, "A", 0, 1, 0)]).split("\n")
         self.assertEqual([line.split()[0] for line in lines[1:]], ["7", "2"])
+
+
+PS_HEADER = "PID  NAME  STATE       ARR  BURST REM  PRIO FIRST FINISH"
+PS_SAMPLE_ROWS = (
+    "1    P1    NEW         0    5     5    2    -     -\n"
+    "2    P2    NEW         1    3     3    1    -     -\n"
+    "3    P3    NEW         2    8     8    4    -     -\n"
+    "4    P4    NEW         3    6     6    3    -     -"
+)
+
+
+class ShellCommandTests(unittest.TestCase):
+    def setUp(self):
+        self.shell = Shell()
+
+    def run_command(self, line):
+        return self.shell.execute(line)
+
+    def test_load_sample_prints_loaded_line_and_ps_shows_four_new_rows(self):
+        self.assertEqual(
+            self.run_command(f"load {SAMPLE}"), f"LOADED 4 processes from {SAMPLE}"
+        )
+        self.assertEqual(self.run_command("ps"), PS_HEADER + "\n" + PS_SAMPLE_ROWS)
+
+    def test_load_replaces_the_table(self):
+        self.run_command("spawn A 0 1 0")
+        self.run_command(f"load {SAMPLE}")
+        self.assertEqual(self.run_command("ps"), PS_HEADER + "\n" + PS_SAMPLE_ROWS)
+
+    def test_load_without_a_file_is_e02(self):
+        self.assertEqual(self.run_command("load"), "ERR E02: usage: load <file>")
+        self.assertEqual(self.run_command("load a b"), "ERR E02: usage: load <file>")
+
+    def test_load_missing_file_is_e04(self):
+        self.assertEqual(
+            self.run_command("load nofile.csv"), "ERR E04: cannot open 'nofile.csv'"
+        )
+
+    def test_load_bad_file_reports_the_line_and_keeps_the_old_table(self):
+        self.run_command(f"load {SAMPLE}")
+        bad = str(Path(SAMPLE).with_name("bad_short_row.csv"))
+        self.assertEqual(
+            self.run_command(f"load {bad}"), "ERR E05: line 4: expected 5 fields, got 4"
+        )
+        self.assertEqual(self.run_command("ps"), PS_HEADER + "\n" + PS_SAMPLE_ROWS)
+
+    def test_ps_on_an_empty_table_prints_only_the_header(self):
+        self.assertEqual(self.run_command("ps"), PS_HEADER)
+
+    def test_ps_with_an_argument_is_e02(self):
+        self.assertEqual(self.run_command("ps now"), "ERR E02: usage: ps")
+
+    def test_spawn_on_an_empty_table_gives_pid_1(self):
+        self.assertEqual(self.run_command("spawn A 0 4 1"), "SPAWNED A as pid 1")
+        self.assertEqual(
+            self.run_command("ps"),
+            PS_HEADER + "\n1    A     NEW         0    4     4    1    -     -",
+        )
+
+    def test_spawn_after_the_sample_gives_pid_5(self):
+        self.run_command(f"load {SAMPLE}")
+        self.assertEqual(self.run_command("spawn Z 9 2 0"), "SPAWNED Z as pid 5")
+        self.assertEqual(
+            self.run_command("ps").split("\n")[-1],
+            "5    Z     NEW         9    2     2    0    -     -",
+        )
+
+    def test_spawn_with_the_wrong_number_of_arguments_is_e02(self):
+        usage = "ERR E02: usage: spawn <name> <arrival> <burst> <priority>"
+        for line in ["spawn", "spawn A", "spawn A 0 4", "spawn A 0 4 1 9"]:
+            with self.subTest(line=line):
+                self.assertEqual(self.run_command(line), usage)
+
+    def test_spawn_bad_values_are_e03_and_leave_the_table_alone(self):
+        for line, message in [
+            ("spawn A 0 x 1", "ERR E03: burst must be an integer >= 1, got 'x'"),
+            ("spawn A 0 0 1", "ERR E03: burst must be an integer >= 1, got '0'"),
+            ("spawn A -1 4 1", "ERR E03: arrival must be an integer >= 0, got '-1'"),
+            ("spawn A 0 4 -1", "ERR E03: priority must be an integer >= 0, got '-1'"),
+            ("spawn A 1.5 4 1", "ERR E03: arrival must be an integer >= 0, got '1.5'"),
+        ]:
+            with self.subTest(line=line):
+                self.assertEqual(self.run_command(line), message)
+        self.assertEqual(self.run_command("ps"), PS_HEADER)
 
 
 if __name__ == "__main__":
