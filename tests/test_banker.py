@@ -1,12 +1,16 @@
 import copy
+import tempfile
 import unittest
+from pathlib import Path
 
 from minios.banker import (
     BankerState,
     fits,
     format_need,
     format_safe,
+    load_bankers,
     need_matrix,
+    parse_bankers,
     request,
     safety,
 )
@@ -235,6 +239,58 @@ class RequestTests(unittest.TestCase):
         self.assertEqual(vector, [1, 0, 2])
         vector[0] = 99
         self.assertEqual(self.state.allocation[1], [3, 0, 2])
+
+
+TEXTBOOK_TEXT = (
+    "available 3 3 2\nallocation\n0 1 0\n2 0 0\n3 0 2\n2 1 1\n0 0 2\n"
+    "max\n7 5 3\n3 2 2\n9 0 2\n2 2 2\n4 3 3\n"
+)
+BANKERS_FILE = str(Path(__file__).resolve().parent.parent / "workloads" / "bankers.txt")
+TINY = "available 1\nallocation\n0\nmax\n1\n"
+
+
+def parse_error(text):
+    try:
+        parse_bankers(text)
+    except MiniOSError as error:
+        return error.code, error.message
+    raise AssertionError("no error raised")
+
+
+class ParseTests(unittest.TestCase):
+    def test_the_lecture_file_text_gives_the_textbook_state(self):
+        self.assertEqual(parse_bankers(TEXTBOOK_TEXT), textbook())
+
+    def test_workloads_bankers_txt_loads_to_the_same_state(self):
+        self.assertEqual(load_bankers(BANKERS_FILE), textbook())
+
+    def test_file_to_need_and_safe_lines_end_to_end(self):
+        state = load_bankers(BANKERS_FILE)
+        self.assertEqual(
+            format_need(state) + "\n" + format_safe(safety(state)),
+            "NEED\nP0 7 4 3\nP1 1 2 2\nP2 6 0 0\nP3 0 1 1\nP4 4 3 1\nSAFE: <P1,P3,P0,P2,P4>",
+        )
+
+    def test_crlf_blank_lines_tabs_and_extra_spaces_are_fine(self):
+        messy = "\r\n\r\navailable\t3  3 2 \r\n\r\nallocation\r\n0 1 0\r\n2 0 0\r\n3 0 2\r\n2 1 1\r\n0 0 2\r\n\r\n"
+        messy += "max\r\n7 5 3\r\n3 2 2\r\n9 0 2\r\n  2 2 2\r\n4 3 3\r\n\r\n"
+        self.assertEqual(parse_bankers(messy), textbook())
+
+    def test_no_final_newline_is_fine(self):
+        self.assertEqual(parse_bankers(TINY.rstrip("\n")), BankerState([1], [[0]], [[1]]))
+
+    def test_other_numbers_of_resources_and_processes(self):
+        text = "available 0 0 0 0\nallocation\n1 2 3 4\nmax\n1 2 3 9\n"
+        self.assertEqual(
+            parse_bankers(text), BankerState([0, 0, 0, 0], [[1, 2, 3, 4]], [[1, 2, 3, 9]])
+        )
+
+    def test_a_byte_order_mark_is_accepted_by_load(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "bom.txt"
+        path.write_bytes(b"\xef\xbb\xbf" + TINY.encode("ascii"))
+        self.assertEqual(load_bankers(str(path)), BankerState([1], [[0]], [[1]]))
 
 
 if __name__ == "__main__":
