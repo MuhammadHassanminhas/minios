@@ -1,11 +1,12 @@
 import contextlib
 import io
+import re
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from minios.errors import E01, E99, MiniOSError
-from minios.pcb import PCB, ProcessTable, State
+from minios.pcb import PCB, ProcessTable, State, format_table
 from minios.shell import Shell
 
 
@@ -235,6 +236,61 @@ class ProcessTableCoreTests(unittest.TestCase):
         self.table.reset()
         self.assertEqual(self.table.procs, [])
         self.assertEqual(self.table.spawn("A", 0, 1, 0).pid, 1)
+
+
+SPEC_PS_HEADER = "PID  NAME  STATE       ARR  BURST REM  PRIO FIRST FINISH"
+
+
+class FormatTableTests(unittest.TestCase):
+    def sample_lines(self):
+        table = ProcessTable()
+        table.load_csv(SAMPLE)
+        table.kill(2)
+        table.get(1).first_run = 0
+        table.get(1).finish = 5
+        return format_table(table.procs).split("\n")
+
+    def test_header_is_the_spec_14_line(self):
+        self.assertEqual(format_table([]), SPEC_PS_HEADER)
+
+    def test_sample_after_a_kill_matches_the_hand_typed_table(self):
+        self.assertEqual(
+            self.sample_lines(),
+            [
+                "PID  NAME  STATE       ARR  BURST REM  PRIO FIRST FINISH",
+                "1    P1    NEW         0    5     5    2    0     5",
+                "2    P2    TERMINATED  1    3     3    1    -     -",
+                "3    P3    NEW         2    8     8    4    -     -",
+                "4    P4    NEW         3    6     6    3    -     -",
+            ],
+        )
+
+    def test_every_column_starts_where_the_header_column_starts(self):
+        lines = self.sample_lines()
+        starts = [match.start() for match in re.finditer(r"\S+", lines[0])]
+        self.assertEqual(starts, [0, 5, 11, 23, 28, 34, 39, 44, 50])
+        for line in lines[1:]:
+            self.assertEqual([m.start() for m in re.finditer(r"\S+", line)], starts)
+
+    def test_last_column_has_no_trailing_space(self):
+        for line in self.sample_lines():
+            self.assertEqual(line, line.rstrip())
+
+    def test_unset_times_print_a_dash_and_set_times_print_numbers(self):
+        proc = PCB(12, "job", 3, 7, 2, first_run=4, finish=11)
+        self.assertEqual(
+            format_table([proc]).split("\n")[1], "12   job   NEW         3    7     7    2    4     11"
+        )
+
+    def test_a_value_longer_than_its_column_still_gets_one_space(self):
+        proc = PCB(1, "longname", 0, 1, 0)
+        self.assertEqual(
+            format_table([proc]).split("\n")[1], "1    longname NEW         0    1     1    0    -     -"
+        )
+
+    def test_rows_follow_table_order_not_pid_order(self):
+        lines = format_table([PCB(7, "B", 0, 1, 0), PCB(2, "A", 0, 1, 0)]).split("\n")
+        self.assertEqual([line.split()[0] for line in lines[1:]], ["7", "2"])
 
 
 if __name__ == "__main__":

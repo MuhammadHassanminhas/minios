@@ -7,6 +7,8 @@ from typing import Optional
 from .errors import E03, E04, E05, E07, E08, MiniOSError
 
 HEADER = ["pid", "name", "arrival", "burst", "priority"]
+TABLE_HEADS = ["PID", "NAME", "STATE", "ARR", "BURST", "REM", "PRIO", "FIRST", "FINISH"]
+TABLE_WIDTHS = [4, 5, 11, 4, 5, 4, 4, 5]
 
 
 class State(str, Enum):
@@ -121,3 +123,33 @@ class ProcessTable:
 
     def reset(self):
         self.procs = []
+
+
+def table_line(values):
+    cells = [f"{value:<{width}} " for value, width in zip(values, TABLE_WIDTHS)]
+    return "".join(cells) + str(values[-1])
+
+
+def unset(value):
+    return "-" if value is None else value
+
+
+def format_table(procs):
+    lines = [table_line(TABLE_HEADS)]
+    for proc in procs:
+        lines.append(
+            table_line(
+                [
+                    proc.pid,
+                    proc.name,
+                    proc.state.value,
+                    proc.arrival,
+                    proc.burst,
+                    proc.remaining,
+                    proc.priority,
+                    unset(proc.first_run),
+                    unset(proc.finish),
+                ]
+            )
+        )
+    return "\n".join(lines)
