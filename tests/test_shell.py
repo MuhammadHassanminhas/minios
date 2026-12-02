@@ -1,6 +1,7 @@
 import unittest
 
 from minios.errors import E01, E99, MiniOSError
+from minios.shell import Shell
 
 
 class ErrorTypeTests(unittest.TestCase):
@@ -12,6 +13,66 @@ class ErrorTypeTests(unittest.TestCase):
 
     def test_internal_error_code_is_e99(self):
         self.assertEqual(E99, "E99")
+
+
+def boom(args):
+    raise RuntimeError("bad state")
+
+
+def refuse(args):
+    raise MiniOSError("E03", "burst must be an integer >= 1, got 'x'")
+
+
+class ExecuteTests(unittest.TestCase):
+    def setUp(self):
+        self.shell = Shell()
+
+    def test_unknown_command_is_e01(self):
+        self.assertEqual(
+            self.shell.execute("foo"), "ERR E01: unknown command 'foo' (type help)"
+        )
+
+    def test_command_names_are_case_sensitive(self):
+        self.assertEqual(
+            self.shell.execute("HELP"), "ERR E01: unknown command 'HELP' (type help)"
+        )
+
+    def test_blank_line_gives_no_output(self):
+        self.assertEqual(self.shell.execute(""), "")
+        self.assertEqual(self.shell.execute("   \t "), "")
+        self.assertTrue(self.shell.running)
+
+    def test_help_lists_one_line_per_command(self):
+        self.assertEqual(
+            self.shell.execute("help"),
+            "help  - list all commands\nexit  - leave the shell",
+        )
+
+    def test_help_with_argument_is_e02(self):
+        self.assertEqual(self.shell.execute("help me"), "ERR E02: usage: help")
+
+    def test_exit_stops_the_shell(self):
+        self.assertEqual(self.shell.execute("exit"), "")
+        self.assertFalse(self.shell.running)
+
+    def test_exit_with_argument_is_e02_and_keeps_running(self):
+        self.assertEqual(self.shell.execute("exit now"), "ERR E02: usage: exit")
+        self.assertTrue(self.shell.running)
+
+    def test_handler_miniOS_error_is_printed_with_its_code(self):
+        self.shell.register("refuse", "refuse", "always fails", refuse)
+        self.assertEqual(
+            self.shell.execute("refuse"),
+            "ERR E03: burst must be an integer >= 1, got 'x'",
+        )
+
+    def test_injected_exception_becomes_e99_and_shell_survives(self):
+        self.shell.register("boom", "boom", "always crashes", boom)
+        self.assertEqual(
+            self.shell.execute("boom"), "ERR E99: internal error: RuntimeError: bad state"
+        )
+        self.assertTrue(self.shell.running)
+        self.assertEqual(self.shell.execute("exit"), "")
 
 
 if __name__ == "__main__":
