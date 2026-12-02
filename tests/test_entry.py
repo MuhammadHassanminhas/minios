@@ -8,7 +8,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-HELP_BLOCK = "help  - list all commands\nexit  - leave the shell\n"
+HELP_BLOCK = (
+    "help  - list all commands\n"
+    "load <file>  - load processes from a CSV file\n"
+    "ps  - show the process table\n"
+    "spawn <name> <arrival> <burst> <priority>  - add one process\n"
+    "kill <pid>  - terminate a process\n"
+    "reset  - clear all state\n"
+    "exit  - leave the shell\n"
+)
 
 
 def run_minios(*args, stdin=""):

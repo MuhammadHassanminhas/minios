@@ -4,9 +4,11 @@ from enum import Enum
 from pathlib import Path
 from typing import Optional
 
-from .errors import E03, E04, E05, E08, MiniOSError
+from .errors import E03, E04, E05, E07, E08, MiniOSError
 
 HEADER = ["pid", "name", "arrival", "burst", "priority"]
+TABLE_HEADS = ["PID", "NAME", "STATE", "ARR", "BURST", "REM", "PRIO", "FIRST", "FINISH"]
+TABLE_WIDTHS = [4, 5, 11, 4, 5, 4, 4, 5]
 
 
 class State(str, Enum):
@@ -101,3 +103,52 @@ class ProcessTable:
             raise MiniOSError(E04, f"cannot open '{path}'") from None
         self.procs = parse_csv(text)
         return self.procs
+
+    def spawn(self, name, arrival, burst, priority):
+        pid = max((proc.pid for proc in self.procs), default=0) + 1
+        proc = PCB(pid, name, arrival, burst, priority)
+        self.procs.append(proc)
+        return proc
+
+    def get(self, pid):
+        for proc in self.procs:
+            if proc.pid == pid:
+                return proc
+        raise MiniOSError(E07, f"no process with pid {pid}")
+
+    def kill(self, pid):
+        proc = self.get(pid)
+        proc.state = State.TERMINATED
+        return proc
+
+    def reset(self):
+        self.procs = []
+
+
+def table_line(values):
+    cells = [f"{value:<{width}} " for value, width in zip(values, TABLE_WIDTHS)]
+    return "".join(cells) + str(values[-1])
+
+
+def unset(value):
+    return "-" if value is None else value
+
+
+def table_cells(proc):
+    return [
+        proc.pid,
+        proc.name,
+        proc.state.value,
+        proc.arrival,
+        proc.burst,
+        proc.remaining,
+        proc.priority,
+        unset(proc.first_run),
+        unset(proc.finish),
+    ]
+
+
+def format_table(procs):
+    lines = [table_line(TABLE_HEADS)]
+    lines += [table_line(table_cells(proc)) for proc in procs]
+    return "\n".join(lines)
