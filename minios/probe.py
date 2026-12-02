@@ -1,3 +1,5 @@
+import argparse
+import csv
 import os
 import shutil
 import subprocess
@@ -12,9 +14,12 @@ CPU_ITERATIONS = 15_000_000
 IO_WRITES = 200
 IO_BLOCK = b"x" * 4096
 IO_PAUSE_S = 0.002
+NICES = (0, 5, 10)
 KINDS = ("cpu", "io")
 CORE = "0"
 TOOLS = ("taskset", "nice", "ps", "pstree", "uname")
+HEADER = "run,pid,kind,nice,voluntary_ctxt,nonvoluntary_ctxt,utime_s,stime_s,wall_s".split(",")
+DEFAULT_OUT = Path("results")
 
 
 def cpu_work():
@@ -75,10 +80,111 @@ def measure(run, kind, pid, wall):
     return [run, pid, kind, nice, *switches, f"{utime:.2f}", f"{stime:.2f}", f"{wall:.3f}"]
 
 
+def _output(command):
+    return subprocess.run(command, capture_output=True, text=True, check=True).stdout.rstrip()
+
+
+def snapshot(pids):
+    wanted = {str(os.getpid()), *map(str, pids)}
+    table = _output(["ps", "-eo", "pid,ni,pri,stat,comm"]).splitlines()
+    kept = [table[0]] + [line for line in table[1:] if line.split()[0] in wanted]
+    lines = ["$ uname -r", _output(["uname", "-r"])]
+    lines += ["", "$ ps -eo pid,ni,pri,stat,comm   (rows of this experiment only)", *kept]
+    lines += ["", f"$ pstree -p {os.getpid()}", _output(["pstree", "-p", str(os.getpid())])]
+    lines += ["", "$ grep Cpus_allowed_list /proc/<child pid>/status"]
+    lines += [f"{pid}: Cpus_allowed_list: {read_status(pid)['Cpus_allowed_list']}" for pid in pids]
+    return "\n".join(lines) + "\n"
+
+
+def reap_all(run, children):
+    rows = []
+    while len(rows) < len(children):
+        pid = os.waitid(os.P_ALL, 0, os.WEXITED | os.WNOWAIT).si_pid
+        end = time.perf_counter()
+        child, kind, start = children[pid]
+        rows.append(measure(run, kind, pid, end - start))
+        child.wait()
+    return rows
+
+
+def stop_children(children):
+    for child, _, _ in children.values():
+        if child.poll() is None:
+            child.kill()
+            child.wait()
+        child.stdin.close()
+        child.stdout.close()
+
+
+def run_once(run, folder, take_snapshot):
+    # Lecture 7 (ch. 6): CPU-bound and I/O-bound processes competing for one core at different nice values
+    children, text = {}, None
+    try:
+        for kind in KINDS:
+            for nice in NICES:
+                child = start_child(kind, nice, folder)
+                children[child.pid] = (child, kind, 0.0)
+        if take_snapshot:
+            text = snapshot(list(children))
+        for pid, (child, kind, _) in children.items():
+            children[pid] = (child, kind, time.perf_counter())
+            child.stdin.write("go\n")
+            child.stdin.flush()
+        return reap_all(run, children), text
+    finally:
+        stop_children(children)
+
+
+def run_probe(runs, out):
+    check_platform()
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    rows, system = [], ""
+    for run in range(1, runs + 1):
+        with tempfile.TemporaryDirectory(dir=out) as folder:
+            new_rows, text = run_once(run, folder, run == 1)
+        rows += sorted(new_rows, key=lambda row: (row[2], row[3]))
+        system = text or system
+    with (out / "probe.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerows([HEADER, *rows])
+    (out / "system.txt").write_text(system, encoding="utf-8")
+    return rows
+
+
+def format_summary(rows):
+    lines = ["KIND NICE VOL_CTXT NONVOL_CTXT CPU_S  WALL_S  (mean over runs)"]
+    for kind in KINDS:
+        for nice in sorted({row[3] for row in rows}):
+            group = [row for row in rows if row[2] == kind and row[3] == nice]
+            if not group:
+                continue
+            vol, nonvol = (sum(int(row[i]) for row in group) / len(group) for i in (4, 5))
+            cpu = sum(float(row[6]) + float(row[7]) for row in group) / len(group)
+            wall = sum(float(row[8]) for row in group) / len(group)
+            lines.append(f"{kind:<4} {nice:<4} {vol:<8.1f} {nonvol:<11.1f} {cpu:<6.2f} {wall:.3f}")
+    return "\n".join(lines)
+
+
 def main(argv=None):
-    arguments = sys.argv[1:] if argv is None else argv
-    if arguments[:1] == ["--child"]:
-        child_main(arguments[1])
+    # Lecture 4 (ch. 3): run the process experiment on the real Linux kernel and report it
+    parser = argparse.ArgumentParser(prog="python3 -m minios.probe")
+    parser.add_argument("--runs", type=int, default=5)
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--child", choices=KINDS, help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+    if args.child:
+        child_main(args.child)
+        return 0
+    try:
+        if args.runs < 1:
+            raise errors.MiniOSError(errors.E03, f"runs must be an integer >= 1, got {args.runs}")
+        rows = run_probe(args.runs, args.out)
+    except errors.MiniOSError as problem:
+        print(f"ERR {problem.code}: {problem.message}")
+        return 1
+    print(format_summary(rows))
+    print(f"wrote {len(rows)} rows to {args.out / 'probe.csv'} and {args.out / 'system.txt'}")
     return 0
 
 
