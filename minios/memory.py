@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from .errors import E03, E09, E10, MiniOSError
+from .errors import E03, E06, E07, E09, E10, MiniOSError
 
 FIRST = "first"
 BEST = "best"
@@ -48,6 +48,23 @@ def pick_hole(holes, size, fit):
     return max(candidates, key=lambda hole: (hole.size, -hole.start))
 
 
+def require_memory(memory):
+    if memory is None:
+        raise MiniOSError(E06, "memory not initialised (use mem init <size>)")
+    return memory
+
+
+def format_mem(memory_map):
+    lines = []
+    for region in memory_map.regions:
+        owner = "HOLE" if region.is_hole else f"P{region.pid}"
+        lines.append(f"[{region.start}-{region.end}] {owner}")
+    lines.append(
+        f"EXTERNAL_FRAG={memory_map.external_frag_kb} KB LARGEST_HOLE={memory_map.largest_hole_kb} KB"
+    )
+    return "\n".join(lines)
+
+
 class ContiguousMemory:
     def __init__(self, size_kb):
         self.size_kb = check_int("memory size", size_kb, 1)
@@ -74,6 +91,28 @@ class ContiguousMemory:
             largest = max((h.size for h in self.holes()), default=0)
             raise MiniOSError(E10, f"no hole of {size_kb} KB (largest {largest} KB)")
         return self.place(hole, pid, size_kb)
+
+    def free(self, pid):
+        block = self.block_of(pid)
+        if block is None:
+            raise MiniOSError(E07, f"no block for pid {pid}")
+        index = self.regions.index(block)
+        self.regions[index] = Region(block.start, block.end, None)
+        self.merge_holes()
+        return block
+
+    def merge_holes(self):
+        merged = []
+        for region in self.regions:
+            if merged and merged[-1].is_hole and region.is_hole:
+                merged[-1] = Region(merged[-1].start, region.end, None)
+            else:
+                merged.append(region)
+        self.regions = merged
+
+    def snapshot(self):
+        sizes = [hole.size for hole in self.holes()]
+        return MemoryMap(self.size_kb, list(self.regions), sum(sizes), max(sizes, default=0))
 
     def place(self, hole, pid, size_kb):
         block = Region(hole.start, hole.start + size_kb, pid)
