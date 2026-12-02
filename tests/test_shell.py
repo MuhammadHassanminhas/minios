@@ -380,6 +380,69 @@ class ShellCommandTests(unittest.TestCase):
                 self.assertEqual(self.run_command(line), message)
         self.assertEqual(self.run_command("ps"), PS_HEADER)
 
+    def test_kill_marks_terminated_and_ps_still_shows_the_row(self):
+        self.run_command(f"load {SAMPLE}")
+        self.assertEqual(self.run_command("kill 2"), "KILLED pid 2")
+        self.assertEqual(
+            self.run_command("ps").split("\n")[2],
+            "2    P2    TERMINATED  1    3     3    1    -     -",
+        )
+
+    def test_kill_unknown_pid_is_e07(self):
+        self.run_command(f"load {SAMPLE}")
+        self.assertEqual(self.run_command("kill 9"), "ERR E07: no process with pid 9")
+        self.assertEqual(self.run_command("ps"), PS_HEADER + "\n" + PS_SAMPLE_ROWS)
+
+    def test_kill_bad_arguments(self):
+        self.assertEqual(self.run_command("kill"), "ERR E02: usage: kill <pid>")
+        self.assertEqual(self.run_command("kill 1 2"), "ERR E02: usage: kill <pid>")
+        self.assertEqual(
+            self.run_command("kill x"), "ERR E03: pid must be an integer >= 1, got 'x'"
+        )
+        self.assertEqual(
+            self.run_command("kill 0"), "ERR E03: pid must be an integer >= 1, got '0'"
+        )
+
+    def test_killing_twice_prints_killed_both_times(self):
+        self.run_command(f"load {SAMPLE}")
+        self.run_command("kill 3")
+        self.assertEqual(self.run_command("kill 3"), "KILLED pid 3")
+
+    def test_reset_clears_the_table_and_pids_start_again(self):
+        self.run_command(f"load {SAMPLE}")
+        self.assertEqual(self.run_command("reset"), "RESET")
+        self.assertEqual(self.run_command("ps"), PS_HEADER)
+        self.assertEqual(self.run_command("spawn A 0 1 0"), "SPAWNED A as pid 1")
+
+    def test_reset_with_an_argument_is_e02(self):
+        self.assertEqual(self.run_command("reset all"), "ERR E02: usage: reset")
+
+    def test_script_transcript_for_the_task_demo(self):
+        out = io.StringIO()
+        Shell().run_lines(
+            [f"load {SAMPLE}", "kill 9", "kill 2", "spawn Z 9 2 0", "ps", "exit"], out
+        )
+        self.assertEqual(
+            out.getvalue(),
+            f"minios> load {SAMPLE}\nLOADED 4 processes from {SAMPLE}\n"
+            "minios> kill 9\nERR E07: no process with pid 9\n"
+            "minios> kill 2\nKILLED pid 2\n"
+            "minios> spawn Z 9 2 0\nSPAWNED Z as pid 5\n"
+            "minios> ps\n"
+            "PID  NAME  STATE       ARR  BURST REM  PRIO FIRST FINISH\n"
+            "1    P1    NEW         0    5     5    2    -     -\n"
+            "2    P2    TERMINATED  1    3     3    1    -     -\n"
+            "3    P3    NEW         2    8     8    4    -     -\n"
+            "4    P4    NEW         3    6     6    3    -     -\n"
+            "5    Z     NEW         9    2     2    0    -     -\n"
+            "minios> exit\n",
+        )
+
+    def test_commands_are_registered_in_the_order_of_the_brief(self):
+        self.assertEqual(
+            list(self.shell.commands), ["help", "load", "ps", "spawn", "kill", "reset", "exit"]
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
