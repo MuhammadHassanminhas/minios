@@ -186,5 +186,62 @@ class SrtfTest(unittest.TestCase):
         self.assertIn({"pid": 1, "from": "RUNNING", "to": "READY"}, tick.events)
 
 
+GOLDEN_RR4 = "\n".join(
+    [
+        "GANTT: [0-P1-4] [4-P2-7] [7-P3-11] [11-P4-15] [15-P1-16] [16-P3-20] [20-P4-22]",
+        "PID  CT   TAT  WT   RT",
+        "P1   16   16   11   0",
+        "P2   7    6    3    3",
+        "P3   20   18   10   5",
+        "P4   22   19   13   8",
+        "AVG_WT=9.25 AVG_TAT=14.75 AVG_RT=4.00 CPU_UTIL=100.00% THROUGHPUT=0.18 SWITCHES=6",
+    ]
+)
+
+C5_CASE = make((1, 0, 4), (2, 2, 2))
+
+
+def lines_of(procs, quantum):
+    return scheduler.format_schedule(scheduler.simulate(procs, "rr", quantum)).split("\n")
+
+
+class RoundRobinTest(unittest.TestCase):
+    def test_sample_quantum_4_is_byte_exact(self):
+        self.assertEqual("\n".join(lines_of(SAMPLE, 4)), GOLDEN_RR4)
+
+    def test_arrival_at_quantum_end_goes_before_preempted(self):
+        self.assertEqual(lines_of(C5_CASE, 2)[0], "GANTT: [0-P1-2] [2-P2-4] [4-P1-6]")
+        tick = scheduler.run_ticks(C5_CASE, "rr", 2)[2]
+        self.assertEqual((tick.running, tick.ready, tick.reason), (2, [1], "quantum expired"))
+
+    def test_quantum_1_single_process_is_one_segment(self):
+        lines = lines_of(make((1, 0, 5)), 1)
+        self.assertEqual(lines[0], "GANTT: [0-P1-5]")
+        self.assertTrue(lines[-1].endswith("SWITCHES=0"))
+
+    def test_quantum_1_alternates(self):
+        self.assertEqual(lines_of(C5_CASE, 1)[0], "GANTT: [0-P1-2] [2-P2-3] [3-P1-4] [4-P2-5] [5-P1-6]")
+
+    def test_all_arrive_at_once_in_pid_order(self):
+        self.assertEqual(
+            lines_of(make((2, 0, 2), (1, 0, 2), (3, 0, 2)), 2)[0], "GANTT: [0-P1-2] [2-P2-4] [4-P3-6]"
+        )
+
+    def test_mixed_with_idle(self):
+        lines = lines_of(GAPPY, 2)
+        self.assertEqual(
+            lines[0],
+            "GANTT: [0-IDLE-2] [2-P1-4] [4-P2-6] [6-P1-8] [8-P3-9] [9-P2-11] [11-P4-13] [13-P1-15] "
+            "[15-P4-17] [17-P1-18] [18-IDLE-25] [25-P5-27]",
+        )
+        self.assertEqual(lines[-1], "AVG_WT=4.20 AVG_TAT=7.80 AVG_RT=1.40 CPU_UTIL=66.67% THROUGHPUT=0.19 SWITCHES=9")
+
+    def test_quantum_is_stored_and_required(self):
+        self.assertEqual(scheduler.simulate(SAMPLE, "rr", 4).quantum, 4)
+        for bad in (None, 0):
+            with self.assertRaises(ValueError):
+                scheduler.simulate(SAMPLE, "rr", bad)
+
+
 if __name__ == "__main__":
     unittest.main()

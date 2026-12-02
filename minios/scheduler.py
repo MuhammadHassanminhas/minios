@@ -69,13 +69,21 @@ def _event(proc, old, new):
     return {"pid": proc.pid, "from": old, "to": new}
 
 
+def _queue_order(ready, key):
+    return list(ready) if key is None else sorted(ready, key=key)
+
+
 def _sort_key(algo, remaining):
+    if algo == "rr":
+        return None
     if algo == "srtf":
         return lambda proc: (remaining[proc.pid], proc.arrival, proc.pid)
     return SELECTORS[algo]
 
 
 def _dispatch_reason(chosen, ready, algo, key):
+    if key is None:
+        return "dispatch: front of ready queue"
     tied = [other for other in ready if key(other)[:-2] == key(chosen)[:-2]]
     if any(other.arrival == chosen.arrival for other in tied):
         return "tie: lower pid"
@@ -84,37 +92,42 @@ def _dispatch_reason(chosen, ready, algo, key):
     return f"dispatch: {REASONS[algo]}"
 
 
-def _preempt_reason(algo, running, ready, remaining):
+def _preempt_reason(algo, running, ready, remaining, expired):
+    if algo == "rr" and expired:
+        return "quantum expired"
     if algo == "srtf" and any(remaining[other.pid] < remaining[running.pid] for other in ready):
         return "preempt: shorter remaining"
     return None
 
 
-def run_ticks(procs, algo):
+def run_ticks(procs, algo, quantum=None):
     # Lecture 7 (ch. 6): tick-driven CPU scheduling, ready queue, dispatcher and pre-emption
+    if algo == "rr" and (quantum is None or quantum < 1):
+        raise ValueError("rr needs a quantum >= 1")
     pending = sorted(procs, key=_arrival_order)
     remaining = {proc.pid: proc.burst for proc in procs}
     key = _sort_key(algo, remaining)
-    ready, trace, running, t = [], [], None, 0
+    ready, trace, running, used, t = [], [], None, 0, 0
     while pending or ready or running:
         events, reason = [], "running" if running else "idle"
         while pending and pending[0].arrival == t:
             ready.append(pending.pop(0))
             events.append(_event(ready[-1], "NEW", "READY"))
-        preempted = _preempt_reason(algo, running, ready, remaining) if running else None
+        preempted = _preempt_reason(algo, running, ready, remaining, used == quantum) if running else None
         if preempted:
             ready.append(running)
             events.append(_event(running, "RUNNING", "READY"))
             running = None
         if running is None and ready:
-            running = min(ready, key=key)
+            running, used = _queue_order(ready, key)[0], 0
             ready.remove(running)
             events.append(_event(running, "READY", "RUNNING"))
             reason = preempted or _dispatch_reason(running, ready, algo, key)
-        order = [proc.pid for proc in sorted(ready, key=key)]
+        order = [proc.pid for proc in _queue_order(ready, key)]
         trace.append(TraceTick(t, running.pid if running else None, order, events, reason))
         if running:
             remaining[running.pid] -= 1
+            used += 1
             if remaining[running.pid] == 0:
                 events.append(_event(running, "RUNNING", "TERMINATED"))
                 running = None
@@ -153,7 +166,7 @@ def _mean(values):
 
 def simulate(procs, algo, quantum=None):
     # Lecture 7 (ch. 6): scheduling criteria — CT, TAT, WT, RT, utilisation, throughput
-    trace = run_ticks(procs, algo)
+    trace = run_ticks(procs, algo, quantum)
     gantt = build_gantt(trace, procs)
     rows = [_row(proc, gantt) for proc in sorted(procs, key=lambda proc: proc.pid)]
     makespan = len(trace)
