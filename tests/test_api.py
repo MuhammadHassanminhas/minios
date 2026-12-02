@@ -1,11 +1,16 @@
+import contextlib
 import json
+import os
+import tempfile
 import threading
 import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 from minios import advisor, api
+from tests.test_entry import run_minios
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = str(ROOT / "workloads" / "sample.csv")
@@ -136,6 +141,104 @@ class ScheduleApiTest(ApiCase):
         self.assertEqual(len(data["rows"]), 9)
         self.assertEqual(self.ok("/api/advise", {"csv": Path(SAMPLE).read_text()})["text"], data["text"])
         self.assertEqual(self.error("/api/advise", {"path": "no.csv"})[:2], (400, "E04"))
+
+
+BANKERS = str(ROOT / "workloads" / "bankers.txt")
+PARITY = [
+    "help",
+    "load workloads/sample.csv",
+    "ps",
+    "spawn X 0 3 1",
+    "kill 5",
+    "sched fcfs",
+    "sched sjf",
+    "sched srtf",
+    "sched priority",
+    "sched rr 4",
+    "sched lifo",
+    "ps",
+]
+
+
+@contextlib.contextmanager
+def working_folder(path):
+    before = os.getcwd()
+    os.chdir(path)
+    try:
+        yield
+    finally:
+        os.chdir(before)
+
+
+class ParityTest(ApiCase):
+    def test_terminal_output_equals_script_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "parity.txt"
+            path.write_text("\n".join(PARITY) + "\n", encoding="utf-8")
+            script = run_minios("--script", str(path)).stdout
+        pieces = []
+        with working_folder(ROOT):
+            for line in PARITY:
+                output = self.ok("/api/shell", {"line": line})["output"]
+                pieces.append(f"minios> {line}\n" + (output + "\n" if output else ""))
+        self.assertEqual(len(PARITY), 12)
+        self.assertEqual("".join(pieces).encode(), script.encode())
+
+    def test_exit_over_the_api_does_not_stop_the_shell(self):
+        self.ok("/api/shell", {"line": "exit"})
+        self.assertTrue(self.server.shell.running)
+
+
+class BankerMemoryApiTest(ApiCase):
+    def test_banker_by_path_and_by_matrices(self):
+        data = self.ok("/api/bankers", {"path": BANKERS})
+        self.assertEqual((data["safe"], data["sequence"]), (True, [1, 3, 0, 2, 4]))
+        self.assertEqual(data["need"][0], [7, 4, 3])
+        self.assertEqual(sorted(data["steps"][0]), ["need", "pid", "work_after", "work_before"])
+        state = self.server.shell.banker
+        body = {"available": state.available, "allocation": state.allocation, "max": state.max}
+        self.assertEqual(self.ok("/api/bankers", body), data)
+
+    def test_malformed_matrices_are_400_not_500(self):
+        good = {"available": [1], "allocation": [[0]], "max": [[1]]}
+        for key, value in (("allocation", 5), ("max", [1]), ("available", "1 2")):
+            self.assertEqual(self.error("/api/bankers", dict(good, **{key: value}))[:2], (400, "E03"), key)
+        self.assertEqual(self.error("/api/bankers", dict(good, available=["x"]))[:2], (400, "E05"))
+
+    def test_request_changes_shared_state(self):
+        self.assertEqual(self.error("/api/request", {"pid": 1, "request": [1, 0, 2]})[:2], (400, "E06"))
+        self.ok("/api/bankers", {"path": BANKERS})
+        data = self.ok("/api/request", {"pid": 1, "request": [1, 0, 2]})
+        self.assertEqual((data["verdict"], data["state"]["available"]), ("GRANTED", [2, 3, 0]))
+        self.ok("/api/shell", {"line": "reset"})
+        self.assertIsNone(self.server.shell.banker)
+
+    def test_memory_map_and_errors(self):
+        self.assertEqual(self.error("/api/mem")[:2], (400, "E06"))
+        self.ok("/api/mem/init", {"kb": 1000})
+        self.ok("/api/malloc", {"pid": 1, "kb": 100, "fit": "first"})
+        data = self.ok("/api/mem")
+        self.assertEqual(data["regions"], [{"start": 0, "end": 100, "pid": 1}, {"start": 100, "end": 1000, "pid": None}])
+        self.assertEqual(data["text"], "[0-100] P1\n[100-1000] HOLE\nEXTERNAL_FRAG=900 KB LARGEST_HOLE=900 KB")
+        self.assertEqual(self.ok("/api/free", {"pid": 1})["largest_hole_kb"], 1000)
+        self.assertEqual(self.error("/api/free", {"pid": 7})[:2], (400, "E07"))
+        self.assertEqual(self.error("/api/malloc", {"pid": 2, "kb": 5000, "fit": "best"})[:2], (400, "E10"))
+
+
+class ResultsApiTest(ApiCase):
+    def test_reads_files_without_running_experiments(self):
+        with working_folder(ROOT), mock.patch("minios.probe.run_probe") as probe, mock.patch(
+            "minios.bench.run_bench"
+        ) as bench:
+            self.assertEqual(len(self.ok("/api/probe")["rows"]), 30)
+            self.assertEqual(len(self.ok("/api/bench")["rows"]), 270)
+        probe.assert_not_called()
+        bench.assert_not_called()
+
+    def test_missing_results_are_e04(self):
+        with tempfile.TemporaryDirectory() as folder, working_folder(folder):
+            self.assertEqual(self.error("/api/bench"), (400, "E04", "cannot open 'results/bench.csv'"))
+            self.assertEqual(self.error("/api/probe")[:2], (400, "E04"))
 
 
 if __name__ == "__main__":
