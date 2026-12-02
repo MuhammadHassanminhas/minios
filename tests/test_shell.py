@@ -8,7 +8,7 @@ from unittest import mock
 
 from minios.errors import E01, E99, MiniOSError
 from minios.pcb import PCB, ProcessTable, State, format_table
-from minios.shell import Shell
+from minios.shell import Shell, main
 
 
 class ErrorTypeTests(unittest.TestCase):
@@ -455,6 +455,47 @@ class ShellCommandTests(unittest.TestCase):
     def test_commands_are_registered_in_the_order_of_the_brief(self):
         self.assertEqual(
             list(self.shell.commands), ["help", "load", "ps", "spawn", "kill", "reset", "exit"]
+        )
+
+
+class ConsoleEncodingTests(unittest.TestCase):
+    def run_main(self, stdin_bytes=None, script_text=None):
+        raw = io.BytesIO()
+        console = io.TextIOWrapper(raw, encoding="cp1252", newline="\n", write_through=True)
+        patches = [mock.patch("sys.stdout", console)]
+        if stdin_bytes is not None:
+            keyboard = io.TextIOWrapper(io.BytesIO(stdin_bytes), encoding="utf-8")
+            patches.append(mock.patch("sys.stdin", keyboard))
+        script = None
+        if script_text is not None:
+            folder = tempfile.TemporaryDirectory()
+            self.addCleanup(folder.cleanup)
+            script = str(Path(folder.name) / "wide.txt")
+            Path(script).write_text(script_text, encoding="utf-8")
+        with contextlib.ExitStack() as stack:
+            for patch in patches:
+                stack.enter_context(patch)
+            code = main(script)
+        return code, raw.getvalue().decode("ascii")
+
+    def test_script_with_a_character_the_console_cannot_show_still_runs(self):
+        code, text = self.run_main(script_text="spawn A \u0663 2 1\nps\n")
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            text,
+            "minios> spawn A \\u0663 2 1\n"
+            "ERR E03: arrival must be an integer >= 0, got '\\u0663'\n"
+            "minios> ps\n" + PS_HEADER + "\n",
+        )
+
+    def test_piped_input_that_is_not_valid_utf8_still_runs(self):
+        code, text = self.run_main(stdin_bytes=b"foo \xff\nps\n")
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            text,
+            "minios> foo \\ufffd\n"
+            "ERR E01: unknown command 'foo' (type help)\n"
+            "minios> ps\n" + PS_HEADER + "\n",
         )
 
 

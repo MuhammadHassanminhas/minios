@@ -129,7 +129,14 @@ class Shell:
         return ""
 
 
+def tolerate_bad_text():
+    for stream, mode in ((sys.stdin, "replace"), (sys.stdout, "backslashreplace")):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors=mode)
+
+
 def main(script=None, seed=0):
+    tolerate_bad_text()
     shell = Shell(seed)
     if script is not None:
         try:
