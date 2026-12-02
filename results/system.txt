@@ -1,0 +1,29 @@
+$ uname -r
+6.19.10-300.fc44.x86_64
+
+$ ps -eo pid,ni,pri,stat,comm   (rows of this experiment only)
+    PID  NI PRI STAT COMMAND
+ 138344   0  19 S    python3
+ 138345   0  19 S    python3
+ 138347   5  14 SN   python3
+ 138348  10   9 SN   python3
+ 138377   0  19 S    python3
+ 138393   5  14 SN   python3
+ 138394  10   9 SN   python3
+
+$ pstree -p 138344
+python3(138344)-+-pstree(138397)
+                |-python3(138345)
+                |-python3(138347)
+                |-python3(138348)
+                |-python3(138377)
+                |-python3(138393)
+                `-python3(138394)
+
+$ grep Cpus_allowed_list /proc/<child pid>/status
+138345: Cpus_allowed_list: 0
+138347: Cpus_allowed_list: 0
+138348: Cpus_allowed_list: 0
+138377: Cpus_allowed_list: 0
+138393: Cpus_allowed_list: 0
+138394: Cpus_allowed_list: 0
