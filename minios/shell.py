@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from . import probe
+from . import bench, probe
 from .errors import E01, E02, E03, E04, E06, E09, E99, MiniOSError
 from .pcb import ProcessTable, State, format_table, parse_int, parse_name
 from .scheduler import format_schedule, simulate
@@ -73,6 +73,7 @@ class Shell:
         self.register("reset", "reset", "clear all state", self.cmd_reset)
         self.register("sched", SCHED_USAGE, "simulate CPU scheduling", self.cmd_sched)
         self.register("probe", "probe", "run the Linux process experiment", self.cmd_probe)
+        self.register("bench", "bench", "run the scheduler benchmark", self.cmd_bench)
         self.register("exit", "exit", "leave the shell", self.cmd_exit)
 
     def register(self, name, usage, summary, handler):
@@ -165,6 +166,15 @@ class Shell:
         rows = probe.run_probe(PROBE_RUNS, out)
         files = f"{(out / 'probe.csv').as_posix()} and {(out / 'system.txt').as_posix()}"
         return f"{probe.format_summary(rows)}\nwrote {len(rows)} rows to {files}"
+
+    def cmd_bench(self, args):
+        expect_args(args, 0, "bench")
+        rows = bench.run_bench()
+        try:
+            path = bench.write_csv(rows, bench.DEFAULT_OUT)
+        except OSError:
+            raise MiniOSError(E04, f"cannot open '{bench.DEFAULT_OUT.as_posix()}'") from None
+        return f"wrote {len(rows)} rows to {path.as_posix()}"
 
     def cmd_exit(self, args):
         if args:

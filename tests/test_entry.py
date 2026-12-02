@@ -17,6 +17,7 @@ HELP_BLOCK = (
     "reset  - clear all state\n"
     "sched <algo> [quantum]  - simulate CPU scheduling\n"
     "probe  - run the Linux process experiment\n"
+    "bench  - run the scheduler benchmark\n"
     "exit  - leave the shell\n"
 )
 
