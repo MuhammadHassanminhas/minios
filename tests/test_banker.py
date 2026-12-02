@@ -292,6 +292,73 @@ class ParseTests(unittest.TestCase):
         path.write_bytes(b"\xef\xbb\xbf" + TINY.encode("ascii"))
         self.assertEqual(load_bankers(str(path)), BankerState([1], [[0]], [[1]]))
 
+    def test_malformed_files_give_the_exact_e05_message(self):
+        cases = [
+            ("", "empty file, expected 'available <n1> <n2> ...'"),
+            ("\n  \n", "empty file, expected 'available <n1> <n2> ...'"),
+            (
+                "allocation\n0 1 0\nmax\n1 1 1\n",
+                "line 1: expected 'available <n1> <n2> ...', got 'allocation'",
+            ),
+            (
+                "available\nallocation\n0\nmax\n1\n",
+                "line 1: expected 'available <n1> <n2> ...', got 'available'",
+            ),
+            (
+                "Available 1\nallocation\n0\nmax\n1\n",
+                "line 1: expected 'available <n1> <n2> ...', got 'Available 1'",
+            ),
+            ("available 3 x 2\nallocation\n0 1 0\nmax\n1 1 1\n", "line 1: expected a whole number >= 0, got 'x'"),
+            ("available 3 -2 2\nallocation\n0 1 0\nmax\n1 1 1\n", "line 1: expected a whole number >= 0, got '-2'"),
+            ("available 1.5\nallocation\n0\nmax\n1\n", "line 1: expected a whole number >= 0, got '1.5'"),
+            ("available +3\nallocation\n0\nmax\n1\n", "line 1: expected a whole number >= 0, got '+3'"),
+            ("available ٣\nallocation\n0\nmax\n1\n", "line 1: expected a whole number >= 0, got '٣'"),
+            ("available 3 3 2\n", "unexpected end of file, expected 'allocation'"),
+            ("available 3 3 2\nmax\n1 1 1\n", "line 2: expected 'allocation', got 'max'"),
+            ("available 1\nallocation\n0\n", "unexpected end of file, expected 'max'"),
+            ("available 1\nallocation\nmax\n1\n", "allocation has no rows"),
+            ("available 1\nallocation\n0\nmax\n", "max has no rows"),
+            ("available 3 3 2\nallocation\n0 1\nmax\n1 1 1\n", "line 3: expected 3 values, got 2"),
+            ("available 3 3 2\nallocation\n0 1 0 0\nmax\n1 1 1\n", "line 3: expected 3 values, got 4"),
+            ("available 1\nallocation\n0\nmax\n1 1\n", "line 5: expected 1 values, got 2"),
+            ("available 1\nallocation\n0\nmax\nq\n", "line 5: expected a whole number >= 0, got 'q'"),
+            ("available 1\nallocation\n0\n1\nmax\n1\n", "max has 1 rows, allocation has 2"),
+            ("available 1\nallocation\n0\nmax\n1\n2\n", "max has 2 rows, allocation has 1"),
+            (
+                "available 1\nallocation\n3\nmax\n2\n",
+                "line 5: P0 holds 3 of resource 0 but its max is 2",
+            ),
+            (
+                "available 1 1\nallocation\n0 0\n1 2\nmax\n1 1\n1 1\n",
+                "line 7: P1 holds 2 of resource 1 but its max is 1",
+            ),
+        ]
+        for text, message in cases:
+            with self.subTest(text=text):
+                self.assertEqual(parse_error(text), ("E05", message))
+
+    def test_line_numbers_count_blank_lines(self):
+        self.assertEqual(
+            parse_error("\n\navailable 1\n\nallocation\n0 0\nmax\n1\n"),
+            ("E05", "line 6: expected 1 values, got 2"),
+        )
+
+    def test_missing_file_is_e04_with_the_path_as_typed(self):
+        with self.assertRaises(MiniOSError) as caught:
+            load_bankers("nofile.txt")
+        self.assertEqual((caught.exception.code, caught.exception.message), ("E04", "cannot open 'nofile.txt'"))
+
+    def test_a_directory_and_a_binary_file_are_e04(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        binary = Path(folder.name) / "bin.txt"
+        binary.write_bytes(b"\xff\xfe\x00\x80")
+        for path in [folder.name, str(binary)]:
+            with self.subTest(path=path):
+                with self.assertRaises(MiniOSError) as caught:
+                    load_bankers(path)
+                self.assertEqual(caught.exception.code, "E04")
+
 
 if __name__ == "__main__":
     unittest.main()
