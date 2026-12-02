@@ -149,5 +149,42 @@ class NonPreemptiveTest(unittest.TestCase):
             self.assertEqual([tick.running for tick in trace], [1, 1, 1, 1, 1, 2], algo)
 
 
+GOLDEN_SRTF = "\n".join(
+    [
+        "GANTT: [0-P1-1] [1-P2-4] [4-P1-8] [8-P4-14] [14-P3-22]",
+        "PID  CT   TAT  WT   RT",
+        "P1   8    8    3    0",
+        "P2   4    3    0    0",
+        "P3   22   20   12   12",
+        "P4   14   11   5    5",
+        "AVG_WT=5.00 AVG_TAT=10.50 AVG_RT=4.25 CPU_UTIL=100.00% THROUGHPUT=0.18 SWITCHES=4",
+    ]
+)
+
+GAPPY = make((1, 2, 7), (2, 4, 4), (3, 5, 1), (4, 7, 4), (5, 25, 2))
+
+
+class SrtfTest(unittest.TestCase):
+    def test_sample_is_byte_exact(self):
+        self.assertEqual(full(SAMPLE, "srtf"), GOLDEN_SRTF)
+
+    def test_mixed_with_idle(self):
+        lines = full(GAPPY, "srtf").split("\n")
+        self.assertEqual(
+            lines[0],
+            "GANTT: [0-IDLE-2] [2-P1-4] [4-P2-5] [5-P3-6] [6-P2-9] [9-P4-13] [13-P1-18] [18-IDLE-25] [25-P5-27]",
+        )
+        self.assertEqual(lines[-1], "AVG_WT=2.40 AVG_TAT=6.00 AVG_RT=0.40 CPU_UTIL=66.67% THROUGHPUT=0.19 SWITCHES=6")
+
+    def test_equal_remaining_does_not_preempt(self):
+        trace = scheduler.run_ticks(make((1, 0, 4), (2, 2, 2)), "srtf")
+        self.assertEqual([tick.running for tick in trace], [1, 1, 1, 1, 2, 2])
+
+    def test_preemption_is_recorded(self):
+        tick = scheduler.run_ticks(SAMPLE, "srtf")[1]
+        self.assertEqual((tick.running, tick.ready, tick.reason), (2, [1], "preempt: shorter remaining"))
+        self.assertIn({"pid": 1, "from": "RUNNING", "to": "READY"}, tick.events)
+
+
 if __name__ == "__main__":
     unittest.main()

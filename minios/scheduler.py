@@ -57,15 +57,25 @@ def _priority_order(proc):
 
 
 SELECTORS = {"fcfs": _arrival_order, "sjf": _burst_order, "priority": _priority_order}
-REASONS = {"fcfs": "earliest arrival", "sjf": "shortest burst", "priority": "highest priority"}
+REASONS = {
+    "fcfs": "earliest arrival",
+    "sjf": "shortest burst",
+    "priority": "highest priority",
+    "srtf": "shortest remaining",
+}
 
 
 def _event(proc, old, new):
     return {"pid": proc.pid, "from": old, "to": new}
 
 
-def _dispatch_reason(chosen, ready, algo):
-    key = SELECTORS[algo]
+def _sort_key(algo, remaining):
+    if algo == "srtf":
+        return lambda proc: (remaining[proc.pid], proc.arrival, proc.pid)
+    return SELECTORS[algo]
+
+
+def _dispatch_reason(chosen, ready, algo, key):
     tied = [other for other in ready if key(other)[:-2] == key(chosen)[:-2]]
     if any(other.arrival == chosen.arrival for other in tied):
         return "tie: lower pid"
@@ -74,22 +84,33 @@ def _dispatch_reason(chosen, ready, algo):
     return f"dispatch: {REASONS[algo]}"
 
 
+def _preempt_reason(algo, running, ready, remaining):
+    if algo == "srtf" and any(remaining[other.pid] < remaining[running.pid] for other in ready):
+        return "preempt: shorter remaining"
+    return None
+
+
 def run_ticks(procs, algo):
-    # Lecture 7 (ch. 6): tick-driven CPU scheduling, ready queue and dispatcher
-    key = SELECTORS[algo]
+    # Lecture 7 (ch. 6): tick-driven CPU scheduling, ready queue, dispatcher and pre-emption
     pending = sorted(procs, key=_arrival_order)
     remaining = {proc.pid: proc.burst for proc in procs}
+    key = _sort_key(algo, remaining)
     ready, trace, running, t = [], [], None, 0
     while pending or ready or running:
         events, reason = [], "running" if running else "idle"
         while pending and pending[0].arrival == t:
             ready.append(pending.pop(0))
             events.append(_event(ready[-1], "NEW", "READY"))
+        preempted = _preempt_reason(algo, running, ready, remaining) if running else None
+        if preempted:
+            ready.append(running)
+            events.append(_event(running, "RUNNING", "READY"))
+            running = None
         if running is None and ready:
             running = min(ready, key=key)
             ready.remove(running)
             events.append(_event(running, "READY", "RUNNING"))
-            reason = _dispatch_reason(running, ready, algo)
+            reason = preempted or _dispatch_reason(running, ready, algo, key)
         order = [proc.pid for proc in sorted(ready, key=key)]
         trace.append(TraceTick(t, running.pid if running else None, order, events, reason))
         if running:
