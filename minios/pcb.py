@@ -1,6 +1,11 @@
+import re
 from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
+
+from .errors import E03, E05, MiniOSError
+
+HEADER = ["pid", "name", "arrival", "burst", "priority"]
 
 
 class State(str, Enum):
@@ -27,3 +32,26 @@ class PCB:
     def __post_init__(self):
         if self.remaining is None:
             self.remaining = self.burst
+
+
+def parse_int(label, text, minimum):
+    if not re.fullmatch(r"-?[0-9]+", text) or int(text) < minimum:
+        raise MiniOSError(E03, f"{label} must be an integer >= {minimum}, got '{text}'")
+    return int(text)
+
+
+def parse_name(text):
+    if not text:
+        raise MiniOSError(E03, "name must not be empty")
+    return text
+
+
+def parse_row(fields):
+    if len(fields) != len(HEADER):
+        raise MiniOSError(E05, f"expected {len(HEADER)} fields, got {len(fields)}")
+    pid = parse_int("pid", fields[0], 1)
+    name = parse_name(fields[1])
+    arrival = parse_int("arrival", fields[2], 0)
+    burst = parse_int("burst", fields[3], 1)
+    priority = parse_int("priority", fields[4], 0)
+    return PCB(pid, name, arrival, burst, priority)
