@@ -1,6 +1,7 @@
 import contextlib
 import io
 import re
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -323,6 +324,19 @@ class ShellCommandTests(unittest.TestCase):
         self.run_command("spawn A 0 1 0")
         self.run_command(f"load {SAMPLE}")
         self.assertEqual(self.run_command("ps"), PS_HEADER + "\n" + PS_SAMPLE_ROWS)
+
+    def test_loaded_count_follows_the_file_not_a_fixed_number(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        header = "pid,name,arrival,burst,priority\n"
+        for rows, count in [("", 0), ("5,A,0,2,1\n", 1), ("5,A,0,2,1\n6,B,1,2,1\n", 2)]:
+            path = Path(folder.name) / f"w{count}.csv"
+            path.write_text(header + rows, encoding="utf-8")
+            with self.subTest(count=count):
+                self.assertEqual(
+                    self.run_command(f"load {path}"), f"LOADED {count} processes from {path}"
+                )
+                self.assertEqual(len(self.run_command("ps").split("\n")), count + 1)
 
     def test_load_without_a_file_is_e02(self):
         self.assertEqual(self.run_command("load"), "ERR E02: usage: load <file>")
