@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
 
-from .errors import E03, E05, MiniOSError
+from .errors import E03, E05, E08, MiniOSError
 
 HEADER = ["pid", "name", "arrival", "burst", "priority"]
 
@@ -55,3 +55,35 @@ def parse_row(fields):
     burst = parse_int("burst", fields[3], 1)
     priority = parse_int("priority", fields[4], 0)
     return PCB(pid, name, arrival, burst, priority)
+
+
+def check_header(number, line):
+    fields = [field.strip() for field in line.split(",")]
+    if fields != HEADER:
+        raise MiniOSError(
+            E05, f"line {number}: expected header '{','.join(HEADER)}', got '{line}'"
+        )
+
+
+def row_at(number, line):
+    try:
+        return parse_row([field.strip() for field in line.split(",")])
+    except MiniOSError as error:
+        raise MiniOSError(error.code, f"line {number}: {error.message}") from None
+
+
+def parse_csv(text):
+    numbered = [(number, line.strip()) for number, line in enumerate(text.split("\n"), 1)]
+    numbered = [(number, line) for number, line in numbered if line]
+    if not numbered:
+        raise MiniOSError(E05, f"empty file, expected header '{','.join(HEADER)}'")
+    check_header(*numbered[0])
+    procs = []
+    seen = set()
+    for number, line in numbered[1:]:
+        proc = row_at(number, line)
+        if proc.pid in seen:
+            raise MiniOSError(E08, f"line {number}: pid {proc.pid} already exists")
+        seen.add(proc.pid)
+        procs.append(proc)
+    return procs

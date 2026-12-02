@@ -3,7 +3,7 @@ import unittest
 from dataclasses import asdict
 
 from minios.errors import MiniOSError
-from minios.pcb import PCB, State, parse_int, parse_row
+from minios.pcb import PCB, State, parse_csv, parse_int, parse_row
 
 
 class PcbTests(unittest.TestCase):
@@ -114,6 +114,128 @@ class ParseRowTests(unittest.TestCase):
         with self.assertRaises(MiniOSError) as caught:
             parse_row(["1", "P1", "-1", "0", "-1"])
         self.assertEqual(caught.exception.message, "arrival must be an integer >= 0, got '-1'")
+
+
+SAMPLE_TEXT = "pid,name,arrival,burst,priority\n1,P1,0,5,2\n2,P2,1,3,1\n3,P3,2,8,4\n4,P4,3,6,3\n"
+
+
+def message_of(text):
+    with unittest.TestCase().assertRaises(MiniOSError) as caught:
+        parse_csv(text)
+    return caught.exception.code, caught.exception.message
+
+
+class ParseCsvTests(unittest.TestCase):
+    def test_spec_sample_gives_four_new_pcbs_exactly_as_written(self):
+        procs = parse_csv(SAMPLE_TEXT)
+        self.assertEqual(
+            procs,
+            [
+                PCB(1, "P1", 0, 5, 2),
+                PCB(2, "P2", 1, 3, 1),
+                PCB(3, "P3", 2, 8, 4),
+                PCB(4, "P4", 3, 6, 3),
+            ],
+        )
+        self.assertTrue(all(p.state == State.NEW and p.remaining == p.burst for p in procs))
+
+    def test_rows_keep_file_order_not_pid_order(self):
+        procs = parse_csv("pid,name,arrival,burst,priority\n7,B,0,1,0\n2,A,0,1,0\n")
+        self.assertEqual([p.pid for p in procs], [7, 2])
+
+    def test_blank_lines_and_crlf_are_skipped(self):
+        text = "\r\n\r\npid,name,arrival,burst,priority\r\n\r\n1,P1,0,5,2\r\n   \r\n2,P2,1,3,1\r\n\r\n"
+        self.assertEqual([p.name for p in parse_csv(text)], ["P1", "P2"])
+
+    def test_spaces_around_fields_are_ignored(self):
+        procs = parse_csv("pid, name , arrival,burst ,priority\n 1 , P1 , 0 , 5 , 2 \n")
+        self.assertEqual(procs, [PCB(1, "P1", 0, 5, 2)])
+
+    def test_header_only_file_loads_zero_processes(self):
+        self.assertEqual(parse_csv("pid,name,arrival,burst,priority\n"), [])
+
+    def test_no_final_newline_is_fine(self):
+        self.assertEqual(len(parse_csv("pid,name,arrival,burst,priority\n1,P1,0,5,2")), 1)
+
+    def test_empty_text_is_e05(self):
+        self.assertEqual(
+            message_of(""),
+            ("E05", "empty file, expected header 'pid,name,arrival,burst,priority'"),
+        )
+
+    def test_only_blank_lines_counts_as_empty(self):
+        self.assertEqual(message_of("\n  \n\r\n")[0], "E05")
+
+    def test_no_header_is_e05_on_line_1(self):
+        self.assertEqual(
+            message_of("1,P1,0,5,2\n2,P2,1,3,1\n"),
+            (
+                "E05",
+                "line 1: expected header 'pid,name,arrival,burst,priority', got '1,P1,0,5,2'",
+            ),
+        )
+
+    def test_header_line_number_counts_leading_blank_lines(self):
+        self.assertEqual(
+            message_of("\n\nfoo,bar\n"),
+            ("E05", "line 3: expected header 'pid,name,arrival,burst,priority', got 'foo,bar'"),
+        )
+
+    def test_missing_extra_misspelt_or_reordered_header_columns_are_e05(self):
+        for header in [
+            "pid,name,arrival,burst",
+            "pid,name,arrival,burst,priority,extra",
+            "pid,name,arrival,burst,prio",
+            "pid,name,burst,arrival,priority",
+            "PID,name,arrival,burst,priority",
+        ]:
+            with self.subTest(header=header):
+                code, message = message_of(header + "\n1,P1,0,5,2\n")
+                self.assertEqual(code, "E05")
+                self.assertTrue(message.startswith("line 1: expected header "))
+
+    def test_short_row_names_its_line_number(self):
+        self.assertEqual(
+            message_of("pid,name,arrival,burst,priority\n1,P1,0,5,2\n2,P2,1,3,1\n3,P3,2,8\n"),
+            ("E05", "line 4: expected 5 fields, got 4"),
+        )
+
+    def test_blank_lines_still_count_in_line_numbers(self):
+        self.assertEqual(
+            message_of("pid,name,arrival,burst,priority\n\n\n3,P3,2,8\n"),
+            ("E05", "line 4: expected 5 fields, got 4"),
+        )
+
+    def test_burst_zero_negative_arrival_text_burst_negative_priority(self):
+        header = "pid,name,arrival,burst,priority\n"
+        self.assertEqual(
+            message_of(header + "1,P1,0,0,2\n"),
+            ("E03", "line 2: burst must be an integer >= 1, got '0'"),
+        )
+        self.assertEqual(
+            message_of(header + "1,P1,-1,5,2\n"),
+            ("E03", "line 2: arrival must be an integer >= 0, got '-1'"),
+        )
+        self.assertEqual(
+            message_of(header + "1,P1,0,x,2\n"),
+            ("E03", "line 2: burst must be an integer >= 1, got 'x'"),
+        )
+        self.assertEqual(
+            message_of(header + "1,P1,0,5,-2\n"),
+            ("E03", "line 2: priority must be an integer >= 0, got '-2'"),
+        )
+
+    def test_duplicate_pid_is_e08_on_the_second_line(self):
+        self.assertEqual(
+            message_of("pid,name,arrival,burst,priority\n1,P1,0,5,2\n2,P2,1,3,1\n2,P9,4,4,4\n"),
+            ("E08", "line 4: pid 2 already exists"),
+        )
+
+    def test_an_earlier_bad_line_beats_a_later_duplicate(self):
+        self.assertEqual(
+            message_of("pid,name,arrival,burst,priority\n1,P1,0,5,2\n2,P2,1,x,1\n1,P3,2,8,4\n")[0],
+            "E03",
+        )
 
 
 if __name__ == "__main__":
