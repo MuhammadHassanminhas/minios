@@ -134,22 +134,21 @@ def unset(value):
     return "-" if value is None else value
 
 
+def table_cells(proc):
+    return [
+        proc.pid,
+        proc.name,
+        proc.state.value,
+        proc.arrival,
+        proc.burst,
+        proc.remaining,
+        proc.priority,
+        unset(proc.first_run),
+        unset(proc.finish),
+    ]
+
+
 def format_table(procs):
     lines = [table_line(TABLE_HEADS)]
-    for proc in procs:
-        lines.append(
-            table_line(
-                [
-                    proc.pid,
-                    proc.name,
-                    proc.state.value,
-                    proc.arrival,
-                    proc.burst,
-                    proc.remaining,
-                    proc.priority,
-                    unset(proc.first_run),
-                    unset(proc.finish),
-                ]
-            )
-        )
+    lines += [table_line(table_cells(proc)) for proc in procs]
     return "\n".join(lines)
