@@ -15,6 +15,7 @@ HELP_BLOCK = (
     "spawn <name> <arrival> <burst> <priority>  - add one process\n"
     "kill <pid>  - terminate a process\n"
     "reset  - clear all state\n"
+    "sched <algo> [quantum]  - simulate CPU scheduling\n"
     "exit  - leave the shell\n"
 )
 

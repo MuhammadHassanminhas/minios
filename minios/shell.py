@@ -3,8 +3,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from .errors import E01, E02, E04, E99, MiniOSError
-from .pcb import ProcessTable, format_table, parse_int, parse_name
+from .errors import E01, E02, E03, E04, E06, E09, E99, MiniOSError
+from .pcb import ProcessTable, State, format_table, parse_int, parse_name
+from .scheduler import format_schedule, simulate
 
 try:
     import readline
@@ -12,11 +13,29 @@ except ImportError:
     pass
 
 PROMPT = "minios> "
+ALGORITHMS = ("fcfs", "sjf", "srtf", "rr", "priority")
+ALGORITHM_HINT = "fcfs sjf srtf rr priority mlfq"
+SCHED_USAGE = "sched <algo> [quantum]"
 
 
 def expect_args(args, count, usage):
     if len(args) != count:
         raise MiniOSError(E02, f"usage: {usage}")
+
+
+def parse_sched(args):
+    if not 1 <= len(args) <= 2:
+        raise MiniOSError(E02, f"usage: {SCHED_USAGE}")
+    algo, extra = args[0], args[1:]
+    if algo not in ALGORITHMS:
+        raise MiniOSError(E09, f"unknown algorithm '{algo}' ({ALGORITHM_HINT})")
+    if algo != "rr":
+        if extra:
+            raise MiniOSError(E03, f"algorithm '{algo}' takes no quantum, got '{extra[0]}'")
+        return algo, None
+    if not extra:
+        raise MiniOSError(E02, f"usage: {SCHED_USAGE}")
+    return algo, parse_int("quantum", extra[0], 1)
 
 
 @dataclass(frozen=True)
@@ -44,6 +63,7 @@ class Shell:
         )
         self.register("kill", "kill <pid>", "terminate a process", self.cmd_kill)
         self.register("reset", "reset", "clear all state", self.cmd_reset)
+        self.register("sched", SCHED_USAGE, "simulate CPU scheduling", self.cmd_sched)
         self.register("exit", "exit", "leave the shell", self.cmd_exit)
 
     def register(self, name, usage, summary, handler):
@@ -121,6 +141,13 @@ class Shell:
         expect_args(args, 0, "reset")
         self.table.reset()
         return "RESET"
+
+    def cmd_sched(self, args):
+        algo, quantum = parse_sched(args)
+        procs = [proc for proc in self.table.procs if proc.state is not State.TERMINATED]
+        if not procs:
+            raise MiniOSError(E06, "no processes loaded (use load or spawn)")
+        return format_schedule(simulate(procs, algo, quantum))
 
     def cmd_exit(self, args):
         if args:
