@@ -53,5 +53,28 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(self.first, self.second)
 
 
+@unittest.skipUnless(HAVE_LIBS, "pandas and matplotlib are not installed")
+class PlotTest(unittest.TestCase):
+    def test_three_png_files_are_written(self):
+        with tempfile.TemporaryDirectory() as folder:
+            run_analysis(folder)
+            for name in ("wt_by_algo", "rr_quantum", "rt_vs_tat"):
+                data = (Path(folder) / "plots" / f"{name}.png").read_bytes()
+                self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n", name)
+
+    def test_every_plot_has_title_and_axis_labels_with_units(self):
+        sys.path.insert(0, str(ROOT))
+        import analysis
+
+        summary = analysis.summarise(analysis.load_bench(ROOT / "results" / "bench.csv"))
+        for name, draw in analysis.PLOTS.items():
+            figure = draw(summary)
+            self.assertTrue(figure.get_suptitle(), name)
+            for axis in figure.axes:
+                for label in (axis.get_xlabel(), axis.get_ylabel()):
+                    self.assertRegex(label, r"\((ticks|count|name)", name)
+            analysis.plt.close(figure)
+
+
 if __name__ == "__main__":
     unittest.main()
