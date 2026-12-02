@@ -1,6 +1,16 @@
+import copy
 import unittest
 
-from minios.banker import BankerState, fits, format_need, format_safe, need_matrix, safety
+from minios.banker import (
+    BankerState,
+    fits,
+    format_need,
+    format_safe,
+    need_matrix,
+    request,
+    safety,
+)
+from minios.errors import MiniOSError
 
 
 def textbook():
@@ -120,6 +130,111 @@ class SafetyTests(unittest.TestCase):
         safety(state)
         self.assertEqual(state.available, [3, 3, 2])
         self.assertEqual(state.allocation[1], [2, 0, 0])
+
+
+class RequestTests(unittest.TestCase):
+    def setUp(self):
+        self.state = textbook()
+        self.before = copy.deepcopy(self.state)
+
+    def test_the_four_verdicts_of_the_task_oracle_in_order(self):
+        granted = request(self.state, 1, [1, 0, 2])
+        self.assertEqual((granted.verdict, granted.granted), ("GRANTED", True))
+        self.assertEqual(granted.sequence, [1, 3, 0, 2, 4])
+        self.assertEqual(request(self.state, 4, [3, 3, 0]).verdict, "DENIED (insufficient available)")
+        self.assertEqual(request(self.state, 0, [0, 2, 0]).verdict, "DENIED (unsafe state)")
+        self.assertEqual(request(self.state, 0, [8, 0, 0]).verdict, "DENIED (exceeds need)")
+
+    def test_a_grant_moves_the_units_from_available_to_the_process(self):
+        request(self.state, 1, [1, 0, 2])
+        self.assertEqual(self.state.available, [2, 3, 0])
+        self.assertEqual(self.state.allocation[1], [3, 0, 2])
+        self.assertEqual(need_matrix(self.state)[1], [0, 2, 0])
+        self.assertEqual(
+            [row for i, row in enumerate(self.state.allocation) if i != 1],
+            [[0, 1, 0], [3, 0, 2], [2, 1, 1], [0, 0, 2]],
+        )
+        self.assertEqual(self.state.max, self.before.max)
+
+    def test_the_state_after_a_grant_is_still_safe(self):
+        request(self.state, 1, [1, 0, 2])
+        self.assertTrue(safety(self.state).safe)
+
+    def test_every_denial_leaves_the_state_untouched(self):
+        for pid, vector in [(0, [8, 0, 0]), (2, [6, 0, 0])]:
+            with self.subTest(pid=pid, vector=vector):
+                result = request(self.state, pid, vector)
+                self.assertFalse(result.granted)
+                self.assertEqual(result.sequence, [])
+                self.assertEqual(self.state, self.before)
+
+    def test_p0_asking_for_0_2_0_is_fine_on_the_fresh_state(self):
+        self.assertEqual(request(self.state, 0, [0, 2, 0]).verdict, "GRANTED")
+
+    def test_the_unsafe_oracle_request_on_the_fresh_state(self):
+        request(self.state, 1, [1, 0, 2])
+        after = copy.deepcopy(self.state)
+        self.assertEqual(request(self.state, 0, [0, 2, 0]).verdict, "DENIED (unsafe state)")
+        self.assertEqual(self.state, after)
+
+    def test_exceeds_need_is_checked_before_insufficient_available(self):
+        self.assertEqual(request(self.state, 0, [8, 8, 8]).verdict, "DENIED (exceeds need)")
+
+    def test_within_need_but_over_available_is_insufficient(self):
+        self.assertEqual(request(self.state, 2, [6, 0, 0]).verdict, "DENIED (insufficient available)")
+
+    def test_asking_for_exactly_the_whole_need_is_allowed(self):
+        result = request(self.state, 1, [1, 2, 2])
+        self.assertEqual(result.verdict, "GRANTED")
+        self.assertEqual(self.state.allocation[1], [3, 2, 2])
+        self.assertEqual(self.state.available, [2, 1, 0])
+
+    def test_asking_for_one_more_than_the_need_exceeds_it(self):
+        self.assertEqual(request(self.state, 1, [1, 2, 3]).verdict, "DENIED (exceeds need)")
+
+    def test_need_shrinks_after_a_grant_so_the_same_request_exceeds_it(self):
+        request(self.state, 1, [1, 0, 2])
+        self.assertEqual(request(self.state, 1, [1, 0, 2]).verdict, "DENIED (exceeds need)")
+
+    def test_a_zero_request_is_granted_when_the_state_is_safe(self):
+        self.assertEqual(request(self.state, 3, [0, 0, 0]).verdict, "GRANTED")
+        self.assertEqual(self.state, self.before)
+
+    def test_a_zero_request_in_an_unsafe_state_is_denied_as_unsafe(self):
+        state = BankerState([0], [[1], [1]], [[2], [2]])
+        self.assertEqual(request(state, 0, [0]).verdict, "DENIED (unsafe state)")
+
+    def test_unknown_pid_is_e07_and_changes_nothing(self):
+        for pid in [5, 9, -1]:
+            with self.subTest(pid=pid):
+                with self.assertRaises(MiniOSError) as caught:
+                    request(self.state, pid, [0, 0, 0])
+                self.assertEqual(caught.exception.code, "E07")
+                self.assertEqual(caught.exception.message, f"no process with pid {pid}")
+        self.assertEqual(self.state, self.before)
+
+    def test_wrong_length_or_bad_values_are_e03(self):
+        for vector, message in [
+            ([1, 0], "request must have 3 values, got 2"),
+            ([1, 0, 0, 0], "request must have 3 values, got 4"),
+            ([], "request must have 3 values, got 0"),
+            ([1, -1, 0], "request values must be integers >= 0, got '-1'"),
+            ([1.5, 0, 0], "request values must be integers >= 0, got '1.5'"),
+            (["x", 0, 0], "request values must be integers >= 0, got 'x'"),
+        ]:
+            with self.subTest(vector=vector):
+                with self.assertRaises(MiniOSError) as caught:
+                    request(self.state, 1, vector)
+                self.assertEqual(caught.exception.code, "E03")
+                self.assertEqual(caught.exception.message, message)
+        self.assertEqual(self.state, self.before)
+
+    def test_the_request_vector_is_not_kept_or_changed(self):
+        vector = [1, 0, 2]
+        request(self.state, 1, vector)
+        self.assertEqual(vector, [1, 0, 2])
+        vector[0] = 99
+        self.assertEqual(self.state.allocation[1], [3, 0, 2])
 
 
 if __name__ == "__main__":
