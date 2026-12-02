@@ -1,9 +1,11 @@
 import contextlib
 import io
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from minios.errors import E01, E99, MiniOSError
+from minios.pcb import PCB, ProcessTable, State
 from minios.shell import Shell
 
 
@@ -167,6 +169,72 @@ class RunInteractiveTests(unittest.TestCase):
             "\n"
             "ERR E02: usage: help\n",
         )
+
+
+SAMPLE = str(Path(__file__).resolve().parent.parent / "workloads" / "sample.csv")
+
+
+class ProcessTableCoreTests(unittest.TestCase):
+    def setUp(self):
+        self.table = ProcessTable()
+
+    def test_spawn_on_an_empty_table_gives_pid_1(self):
+        proc = self.table.spawn("A", 0, 4, 1)
+        self.assertEqual(proc.pid, 1)
+        self.assertEqual(
+            (proc.name, proc.arrival, proc.burst, proc.priority, proc.remaining),
+            ("A", 0, 4, 1, 4),
+        )
+        self.assertEqual(proc.state, State.NEW)
+        self.assertEqual(self.table.procs, [proc])
+
+    def test_spawn_after_the_sample_gives_pid_5(self):
+        self.table.load_csv(SAMPLE)
+        self.assertEqual(self.table.spawn("Z", 9, 2, 0).pid, 5)
+        self.assertEqual([p.pid for p in self.table.procs], [1, 2, 3, 4, 5])
+
+    def test_spawn_uses_highest_pid_plus_one_not_the_count(self):
+        self.table.procs = [PCB(7, "B", 0, 1, 0), PCB(2, "A", 0, 1, 0)]
+        self.assertEqual(self.table.spawn("C", 0, 1, 0).pid, 8)
+
+    def test_a_killed_process_still_counts_for_the_next_pid(self):
+        self.table.load_csv(SAMPLE)
+        self.table.kill(4)
+        self.assertEqual(self.table.spawn("Z", 0, 1, 0).pid, 5)
+
+    def test_get_returns_the_process_and_unknown_pid_is_e07(self):
+        self.table.load_csv(SAMPLE)
+        self.assertEqual(self.table.get(3).name, "P3")
+        with self.assertRaises(MiniOSError) as caught:
+            self.table.get(9)
+        self.assertEqual(caught.exception.code, "E07")
+        self.assertEqual(caught.exception.message, "no process with pid 9")
+
+    def test_kill_marks_terminated_and_keeps_the_row(self):
+        self.table.load_csv(SAMPLE)
+        proc = self.table.kill(2)
+        self.assertEqual(proc.state, State.TERMINATED)
+        self.assertEqual((proc.burst, proc.remaining), (3, 3))
+        self.assertEqual(len(self.table.procs), 4)
+        self.assertEqual(self.table.get(1).state, State.NEW)
+
+    def test_kill_unknown_pid_changes_nothing(self):
+        self.table.load_csv(SAMPLE)
+        with self.assertRaises(MiniOSError) as caught:
+            self.table.kill(9)
+        self.assertEqual(caught.exception.code, "E07")
+        self.assertTrue(all(p.state == State.NEW for p in self.table.procs))
+
+    def test_killing_twice_is_allowed(self):
+        self.table.load_csv(SAMPLE)
+        self.table.kill(2)
+        self.assertEqual(self.table.kill(2).state, State.TERMINATED)
+
+    def test_reset_empties_the_table_and_numbering_starts_again(self):
+        self.table.load_csv(SAMPLE)
+        self.table.reset()
+        self.assertEqual(self.table.procs, [])
+        self.assertEqual(self.table.spawn("A", 0, 1, 0).pid, 1)
 
 
 if __name__ == "__main__":

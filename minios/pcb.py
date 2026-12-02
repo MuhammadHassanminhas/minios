@@ -4,7 +4,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Optional
 
-from .errors import E03, E04, E05, E08, MiniOSError
+from .errors import E03, E04, E05, E07, E08, MiniOSError
 
 HEADER = ["pid", "name", "arrival", "burst", "priority"]
 
@@ -101,3 +101,23 @@ class ProcessTable:
             raise MiniOSError(E04, f"cannot open '{path}'") from None
         self.procs = parse_csv(text)
         return self.procs
+
+    def spawn(self, name, arrival, burst, priority):
+        pid = max((proc.pid for proc in self.procs), default=0) + 1
+        proc = PCB(pid, name, arrival, burst, priority)
+        self.procs.append(proc)
+        return proc
+
+    def get(self, pid):
+        for proc in self.procs:
+            if proc.pid == pid:
+                return proc
+        raise MiniOSError(E07, f"no process with pid {pid}")
+
+    def kill(self, pid):
+        proc = self.get(pid)
+        proc.state = State.TERMINATED
+        return proc
+
+    def reset(self):
+        self.procs = []
