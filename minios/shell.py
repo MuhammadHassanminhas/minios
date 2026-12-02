@@ -14,7 +14,7 @@ except ImportError:
 
 PROMPT = "minios> "
 ALGORITHMS = ("fcfs", "sjf", "srtf", "rr", "priority")
-ALGORITHM_HINT = "fcfs sjf srtf rr priority mlfq"
+MAX_SCHED_TICKS = 200000
 SCHED_USAGE = "sched <algo> [quantum]"
 
 
@@ -28,7 +28,7 @@ def parse_sched(args):
         raise MiniOSError(E02, f"usage: {SCHED_USAGE}")
     algo, extra = args[0], args[1:]
     if algo not in ALGORITHMS:
-        raise MiniOSError(E09, f"unknown algorithm '{algo}' ({ALGORITHM_HINT})")
+        raise MiniOSError(E09, f"unknown algorithm '{algo}' ({' '.join(ALGORITHMS)})")
     if algo != "rr":
         if extra:
             raise MiniOSError(E03, f"algorithm '{algo}' takes no quantum, got '{extra[0]}'")
@@ -36,6 +36,12 @@ def parse_sched(args):
     if not extra:
         raise MiniOSError(E02, f"usage: {SCHED_USAGE}")
     return algo, parse_int("quantum", extra[0], 1)
+
+
+def check_length(procs):
+    ticks = max(proc.arrival for proc in procs) + sum(proc.burst for proc in procs)
+    if ticks > MAX_SCHED_TICKS:
+        raise MiniOSError(E03, f"workload too long: {ticks} ticks (limit {MAX_SCHED_TICKS})")
 
 
 @dataclass(frozen=True)
@@ -147,6 +153,7 @@ class Shell:
         procs = [proc for proc in self.table.procs if proc.state is not State.TERMINATED]
         if not procs:
             raise MiniOSError(E06, "no processes loaded (use load or spawn)")
+        check_length(procs)
         return format_schedule(simulate(procs, algo, quantum))
 
     def cmd_exit(self, args):
