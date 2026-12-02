@@ -5,7 +5,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from minios import api
+from minios import advisor, api
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = str(ROOT / "workloads" / "sample.csv")
@@ -87,6 +87,55 @@ class ProcessApiTest(ApiCase):
     def test_unexpected_error_is_500_e99(self):
         self.server.shell.table = None
         self.assertEqual(self.error("/api/processes")[:2], (500, "E99"))
+
+
+class ScheduleApiTest(ApiCase):
+    def setUp(self):
+        super().setUp()
+        self.ok("/api/load", {"path": SAMPLE})
+
+    def test_result_shape_and_text_equal_the_repl(self):
+        data = self.ok("/api/sched", {"algo": "rr", "quantum": 4, "preempt": False, "aging": False})
+        self.assertEqual(data["text"], self.server.shell.execute("sched rr 4"))
+        self.assertEqual((data["algo"], data["quantum"], data["switches"], data["max_wt"]), ("rr", 4, 6, 13))
+        self.assertEqual(data["gantt"][0], {"start": 0, "end": 4, "pid": 1, "name": "P1"})
+        self.assertEqual(data["rows"][0], {"pid": 1, "name": "P1", "ct": 16, "tat": 16, "wt": 11, "rt": 0})
+        self.assertEqual(sorted(data["trace"][0]), ["events", "ready", "reason", "running", "t"])
+
+    def test_errors_match_the_repl(self):
+        for body, line in (
+            ({"algo": "rr"}, "sched rr"),
+            ({"algo": "rr", "quantum": 0}, "sched rr 0"),
+            ({"algo": "lifo"}, "sched lifo"),
+            ({"algo": "fcfs", "quantum": 3}, "sched fcfs 3"),
+        ):
+            status, code, message = self.error("/api/sched", body)
+            self.assertEqual((status, f"ERR {code}: {message}"), (400, self.server.shell.execute(line)))
+        self.assertEqual(self.error("/api/sched", {"algo": "fcfs", "aging": True})[:2], (400, "E03"))
+
+    def test_empty_table_and_tick_limit(self):
+        self.ok("/api/reset", {})
+        self.assertEqual(self.error("/api/sched", {"algo": "fcfs"})[:2], (400, "E06"))
+        self.ok("/api/spawn", {"name": "big", "arrival": 0, "burst": 200001, "priority": 0})
+        for path, body in (("/api/sched", {"algo": "fcfs"}), ("/api/sched/compare", {})):
+            self.assertEqual(self.error(path, body)[2], "workload too long: 200001 ticks (limit 200000)")
+
+    def test_compare_runs_every_policy(self):
+        results = self.ok("/api/sched/compare", {"quanta": [2, 4]})["results"]
+        self.assertEqual(
+            [(r["algo"], r["quantum"]) for r in results],
+            [("fcfs", None), ("sjf", None), ("srtf", None), ("priority", None), ("rr", 2), ("rr", 4)],
+        )
+        self.assertEqual(self.error("/api/sched/compare", {"quanta": []})[:2], (400, "E03"))
+        self.assertEqual(self.error("/api/sched/compare", {"quanta": [0]})[:2], (400, "E03"))
+
+    def test_advice_text_equals_the_formatter(self):
+        data = self.ok("/api/advise", {"path": SAMPLE})
+        self.assertEqual(data["text"], advisor.format_advice(advisor.advise(advisor.load_workload(SAMPLE))))
+        self.assertEqual((data["class"], data["metric"], data["recommend"]["quantum"]), ("interactive", "avg_rt", 2))
+        self.assertEqual(len(data["rows"]), 9)
+        self.assertEqual(self.ok("/api/advise", {"csv": Path(SAMPLE).read_text()})["text"], data["text"])
+        self.assertEqual(self.error("/api/advise", {"path": "no.csv"})[:2], (400, "E04"))
 
 
 if __name__ == "__main__":
