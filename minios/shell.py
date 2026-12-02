@@ -27,6 +27,7 @@ class Command:
 
 
 class Shell:
+    # Lecture 4 (ch. 3): the shell's command table — one entry per process-management command
     def __init__(self, seed=0):
         self.seed = seed
         self.running = True
