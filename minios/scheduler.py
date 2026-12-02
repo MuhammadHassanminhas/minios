@@ -48,17 +48,30 @@ def _arrival_order(proc):
     return (proc.arrival, proc.pid)
 
 
-SELECTORS = {"fcfs": _arrival_order}
+def _burst_order(proc):
+    return (proc.burst, proc.arrival, proc.pid)
+
+
+def _priority_order(proc):
+    return (proc.priority, proc.arrival, proc.pid)
+
+
+SELECTORS = {"fcfs": _arrival_order, "sjf": _burst_order, "priority": _priority_order}
+REASONS = {"fcfs": "earliest arrival", "sjf": "shortest burst", "priority": "highest priority"}
 
 
 def _event(proc, old, new):
     return {"pid": proc.pid, "from": old, "to": new}
 
 
-def _dispatch_reason(chosen, ready):
-    if any(other.arrival == chosen.arrival for other in ready):
+def _dispatch_reason(chosen, ready, algo):
+    key = SELECTORS[algo]
+    tied = [other for other in ready if key(other)[:-2] == key(chosen)[:-2]]
+    if any(other.arrival == chosen.arrival for other in tied):
         return "tie: lower pid"
-    return "dispatch: earliest arrival"
+    if tied and algo != "fcfs":
+        return "tie: earlier arrival"
+    return f"dispatch: {REASONS[algo]}"
 
 
 def run_ticks(procs, algo):
@@ -76,7 +89,7 @@ def run_ticks(procs, algo):
             running = min(ready, key=key)
             ready.remove(running)
             events.append(_event(running, "READY", "RUNNING"))
-            reason = _dispatch_reason(running, ready)
+            reason = _dispatch_reason(running, ready, algo)
         order = [proc.pid for proc in sorted(ready, key=key)]
         trace.append(TraceTick(t, running.pid if running else None, order, events, reason))
         if running:

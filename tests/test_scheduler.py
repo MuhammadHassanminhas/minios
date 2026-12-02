@@ -7,10 +7,10 @@ Proc = namedtuple("Proc", "pid name arrival burst priority")
 
 
 def make(*rows):
-    return [Proc(pid, f"P{pid}", arrival, burst, 1) for pid, arrival, burst in rows]
+    return [Proc(row[0], f"P{row[0]}", row[1], row[2], row[3] if len(row) > 3 else 1) for row in rows]
 
 
-SAMPLE = make((1, 0, 5), (2, 1, 3), (3, 2, 8), (4, 3, 6))
+SAMPLE = make((1, 0, 5, 2), (2, 1, 3, 1), (3, 2, 8, 4), (4, 3, 6, 3))
 
 
 def gantt(procs):
@@ -95,6 +95,58 @@ class FcfsReportTest(unittest.TestCase):
         seg = scheduler.Segment
         gap = [seg(0, 1, 1, "P1"), seg(1, 2, None, "IDLE"), seg(2, 3, 1, "P1"), seg(3, 4, 2, "P2")]
         self.assertEqual(scheduler.count_switches(gap), 1)
+
+
+GOLDEN_NONPREEMPTIVE = "\n".join(
+    [
+        "GANTT: [0-P1-5] [5-P2-8] [8-P4-14] [14-P3-22]",
+        "PID  CT   TAT  WT   RT",
+        "P1   5    5    0    0",
+        "P2   8    7    4    4",
+        "P3   22   20   12   12",
+        "P4   14   11   5    5",
+        "AVG_WT=5.25 AVG_TAT=10.75 AVG_RT=5.25 CPU_UTIL=100.00% THROUGHPUT=0.18 SWITCHES=3",
+    ]
+)
+
+MIXED = make((1, 2, 4, 3), (2, 3, 2, 5), (3, 3, 2, 1), (4, 20, 1, 2), (5, 4, 1, 5))
+
+
+def full(procs, algo):
+    return scheduler.format_schedule(scheduler.simulate(procs, algo))
+
+
+class NonPreemptiveTest(unittest.TestCase):
+    def test_sjf_sample_is_byte_exact(self):
+        self.assertEqual(full(SAMPLE, "sjf"), GOLDEN_NONPREEMPTIVE)
+
+    def test_priority_sample_is_byte_exact(self):
+        self.assertEqual(full(SAMPLE, "priority"), GOLDEN_NONPREEMPTIVE)
+
+    def test_sjf_mixed_with_idle(self):
+        lines = full(MIXED, "sjf").split("\n")
+        self.assertEqual(lines[0], "GANTT: [0-IDLE-2] [2-P1-6] [6-P5-7] [7-P2-9] [9-P3-11] [11-IDLE-20] [20-P4-21]")
+        self.assertEqual(lines[-1], "AVG_WT=2.40 AVG_TAT=4.40 AVG_RT=2.40 CPU_UTIL=47.62% THROUGHPUT=0.24 SWITCHES=4")
+
+    def test_priority_mixed_with_idle(self):
+        lines = full(MIXED, "priority").split("\n")
+        self.assertEqual(lines[0], "GANTT: [0-IDLE-2] [2-P1-6] [6-P3-8] [8-P2-10] [10-P5-11] [11-IDLE-20] [20-P4-21]")
+        self.assertEqual(lines[-1], "AVG_WT=2.80 AVG_TAT=4.80 AVG_RT=2.80 CPU_UTIL=47.62% THROUGHPUT=0.24 SWITCHES=4")
+
+    def test_same_key_same_arrival_lower_pid_first(self):
+        for algo in ("sjf", "priority"):
+            trace = scheduler.run_ticks(make((2, 0, 3), (1, 0, 3)), algo)
+            self.assertEqual((trace[0].running, trace[0].reason), (1, "tie: lower pid"), algo)
+
+    def test_same_key_earlier_arrival_first(self):
+        for algo in ("sjf", "priority"):
+            trace = scheduler.run_ticks(make((3, 0, 4, 0), (2, 1, 2, 1), (1, 2, 2, 1)), algo)
+            self.assertEqual((trace[4].running, trace[4].reason), (2, "tie: earlier arrival"), algo)
+
+    def test_running_job_is_not_preempted(self):
+        for algo in ("sjf", "priority"):
+            trace = scheduler.run_ticks(make((1, 0, 5, 9), (2, 1, 1, 0)), algo)
+            self.assertEqual([tick.running for tick in trace], [1, 1, 1, 1, 1, 2], algo)
 
 
 if __name__ == "__main__":
