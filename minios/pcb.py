@@ -1,9 +1,10 @@
 import re
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Optional
 
-from .errors import E03, E05, E08, MiniOSError
+from .errors import E03, E04, E05, E08, MiniOSError
 
 HEADER = ["pid", "name", "arrival", "burst", "priority"]
 
@@ -87,3 +88,16 @@ def parse_csv(text):
         seen.add(proc.pid)
         procs.append(proc)
     return procs
+
+
+class ProcessTable:
+    def __init__(self):
+        self.procs = []
+
+    def load_csv(self, path):
+        try:
+            text = Path(path).read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeDecodeError):
+            raise MiniOSError(E04, f"cannot open '{path}'") from None
+        self.procs = parse_csv(text)
+        return self.procs

@@ -1,9 +1,12 @@
 import json
+import tempfile
 import unittest
 from dataclasses import asdict
+from pathlib import Path
 
 from minios.errors import MiniOSError
-from minios.pcb import PCB, State, parse_csv, parse_int, parse_row
+from minios.pcb import PCB, ProcessTable, State, parse_csv, parse_int, parse_row
+from minios.scheduler import format_schedule, simulate
 
 
 class PcbTests(unittest.TestCase):
@@ -235,6 +238,118 @@ class ParseCsvTests(unittest.TestCase):
         self.assertEqual(
             message_of("pid,name,arrival,burst,priority\n1,P1,0,5,2\n2,P2,1,x,1\n1,P3,2,8,4\n")[0],
             "E03",
+        )
+
+
+WORKLOADS = Path(__file__).resolve().parent.parent / "workloads"
+HEADER_LINE = "pid,name,arrival,burst,priority"
+
+
+class LoadCsvTests(unittest.TestCase):
+    def setUp(self):
+        self.table = ProcessTable()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def load_error(self, path):
+        with self.assertRaises(MiniOSError) as caught:
+            self.table.load_csv(str(path))
+        return caught.exception.code, caught.exception.message
+
+    def test_sample_csv_loads_four_new_pcbs_exactly_as_in_the_file(self):
+        procs = self.table.load_csv(str(WORKLOADS / "sample.csv"))
+        self.assertEqual(
+            [(p.pid, p.name, p.arrival, p.burst, p.priority) for p in procs],
+            [(1, "P1", 0, 5, 2), (2, "P2", 1, 3, 1), (3, "P3", 2, 8, 4), (4, "P4", 3, 6, 3)],
+        )
+        self.assertTrue(all(p.state == State.NEW and p.remaining == p.burst for p in procs))
+        self.assertIs(self.table.procs, procs)
+
+    def test_each_bad_workload_file_fires_its_own_error(self):
+        expected = {
+            "bad_no_header.csv": (
+                "E05",
+                "line 1: expected header 'pid,name,arrival,burst,priority', got '1,P1,0,5,2'",
+            ),
+            "bad_wrong_header.csv": (
+                "E05",
+                "line 1: expected header 'pid,name,arrival,burst,priority', "
+                "got 'pid,name,arrival,burst,prio'",
+            ),
+            "bad_missing_column.csv": (
+                "E05",
+                "line 1: expected header 'pid,name,arrival,burst,priority', "
+                "got 'pid,name,arrival,burst'",
+            ),
+            "bad_extra_column.csv": (
+                "E05",
+                "line 1: expected header 'pid,name,arrival,burst,priority', "
+                "got 'pid,name,arrival,burst,priority,extra'",
+            ),
+            "bad_short_row.csv": ("E05", "line 4: expected 5 fields, got 4"),
+            "bad_burst_zero.csv": ("E03", "line 2: burst must be an integer >= 1, got '0'"),
+            "bad_burst_text.csv": ("E03", "line 2: burst must be an integer >= 1, got 'x'"),
+            "bad_negative_arrival.csv": (
+                "E03",
+                "line 2: arrival must be an integer >= 0, got '-1'",
+            ),
+            "bad_negative_priority.csv": (
+                "E03",
+                "line 2: priority must be an integer >= 0, got '-2'",
+            ),
+            "bad_duplicate_pid.csv": ("E08", "line 4: pid 2 already exists"),
+            "bad_empty.csv": (
+                "E05",
+                "empty file, expected header 'pid,name,arrival,burst,priority'",
+            ),
+        }
+        on_disk = sorted(path.name for path in WORKLOADS.glob("bad_*.csv"))
+        self.assertEqual(on_disk, sorted(expected))
+        for name, outcome in expected.items():
+            with self.subTest(file=name):
+                self.assertEqual(self.load_error(WORKLOADS / name), outcome)
+
+    def test_missing_file_is_e04_with_the_path_as_typed(self):
+        self.assertEqual(self.load_error("nofile.csv"), ("E04", "cannot open 'nofile.csv'"))
+
+    def test_a_directory_is_e04(self):
+        self.assertEqual(self.load_error(self.folder)[0], "E04")
+
+    def test_a_binary_file_is_e04(self):
+        path = self.folder / "binary.csv"
+        path.write_bytes(b"\xff\xfe\x00\x80\x81")
+        self.assertEqual(self.load_error(path), ("E04", f"cannot open '{path}'"))
+
+    def test_utf8_byte_order_mark_before_the_header_is_accepted(self):
+        path = self.folder / "bom.csv"
+        path.write_bytes(b"\xef\xbb\xbf" + (HEADER_LINE + "\n1,P1,0,5,2\n").encode("ascii"))
+        self.assertEqual(self.table.load_csv(str(path)), [PCB(1, "P1", 0, 5, 2)])
+
+    def test_failed_load_keeps_the_old_table(self):
+        self.table.load_csv(str(WORKLOADS / "sample.csv"))
+        before = list(self.table.procs)
+        self.load_error(WORKLOADS / "bad_burst_zero.csv")
+        self.load_error("nofile.csv")
+        self.assertEqual(self.table.procs, before)
+        self.assertEqual(len(self.table.procs), 4)
+
+    def test_successful_load_replaces_the_table(self):
+        self.table.load_csv(str(WORKLOADS / "sample.csv"))
+        path = self.folder / "one.csv"
+        path.write_text(HEADER_LINE + "\n9,Z,5,2,1\n", encoding="utf-8")
+        self.table.load_csv(str(path))
+        self.assertEqual([p.pid for p in self.table.procs], [9])
+
+    def test_loaded_sample_feeds_the_scheduler_to_the_spec_fcfs_line(self):
+        procs = self.table.load_csv(str(WORKLOADS / "sample.csv"))
+        text = format_schedule(simulate(procs, "fcfs"))
+        self.assertEqual(
+            text.split("\n")[0], "GANTT: [0-P1-5] [5-P2-8] [8-P3-16] [16-P4-22]"
+        )
+        self.assertEqual(
+            text.split("\n")[-1],
+            "AVG_WT=5.75 AVG_TAT=11.25 AVG_RT=5.75 CPU_UTIL=100.00% THROUGHPUT=0.18 SWITCHES=3",
         )
 
 
