@@ -18,6 +18,32 @@ class TraceTick:
     reason: str
 
 
+@dataclass(frozen=True)
+class Row:
+    pid: int
+    name: str
+    ct: int
+    tat: int
+    wt: int
+    rt: int
+
+
+@dataclass(frozen=True)
+class ScheduleResult:
+    algo: str
+    quantum: object
+    gantt: list
+    rows: list
+    avg_wt: float
+    avg_tat: float
+    avg_rt: float
+    cpu_util: float
+    throughput: float
+    switches: int
+    max_wt: int
+    trace: list
+
+
 def _arrival_order(proc):
     return (proc.arrival, proc.pid)
 
@@ -63,7 +89,6 @@ def run_ticks(procs, algo):
 
 
 def build_gantt(trace, procs):
-    # Lecture 7 (ch. 6): Gantt chart, consecutive ticks of one process form one burst
     names = {proc.pid: proc.name for proc in procs}
     segments = []
     for tick in trace:
@@ -74,3 +99,57 @@ def build_gantt(trace, procs):
             name = "IDLE" if tick.running is None else names[tick.running]
             segments.append(Segment(tick.t, tick.t + 1, tick.running, name))
     return segments
+
+
+def _row(proc, gantt):
+    mine = [segment for segment in gantt if segment.pid == proc.pid]
+    ct = mine[-1].end
+    tat = ct - proc.arrival
+    return Row(proc.pid, proc.name, ct, tat, tat - proc.burst, mine[0].start - proc.arrival)
+
+
+def count_switches(gantt):
+    pids = [segment.pid for segment in gantt if segment.pid is not None]
+    return sum(1 for before, after in zip(pids, pids[1:]) if before != after)
+
+
+def _mean(values):
+    return sum(values) / len(values) if values else 0.0
+
+
+def simulate(procs, algo, quantum=None):
+    # Lecture 7 (ch. 6): scheduling criteria — CT, TAT, WT, RT, utilisation, throughput
+    trace = run_ticks(procs, algo)
+    gantt = build_gantt(trace, procs)
+    rows = [_row(proc, gantt) for proc in sorted(procs, key=lambda proc: proc.pid)]
+    makespan = len(trace)
+    busy = sum(proc.burst for proc in procs)
+    return ScheduleResult(
+        algo=algo,
+        quantum=quantum,
+        gantt=gantt,
+        rows=rows,
+        avg_wt=_mean([row.wt for row in rows]),
+        avg_tat=_mean([row.tat for row in rows]),
+        avg_rt=_mean([row.rt for row in rows]),
+        cpu_util=busy / makespan * 100 if makespan else 0.0,
+        throughput=len(rows) / makespan if makespan else 0.0,
+        switches=count_switches(gantt),
+        max_wt=max((row.wt for row in rows), default=0),
+        trace=trace,
+    )
+
+
+def _columns(values):
+    return "".join(f"{value:<4} " for value in values[:-1]) + str(values[-1])
+
+
+def format_schedule(result):
+    chart = " ".join(f"[{s.start}-{s.name}-{s.end}]" for s in result.gantt)
+    lines = [f"GANTT: {chart}", _columns(["PID", "CT", "TAT", "WT", "RT"])]
+    lines += [_columns([r.name, r.ct, r.tat, r.wt, r.rt]) for r in result.rows]
+    lines.append(
+        f"AVG_WT={result.avg_wt:.2f} AVG_TAT={result.avg_tat:.2f} AVG_RT={result.avg_rt:.2f} "
+        f"CPU_UTIL={result.cpu_util:.2f}% THROUGHPUT={result.throughput:.2f} SWITCHES={result.switches}"
+    )
+    return "\n".join(lines)
