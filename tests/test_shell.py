@@ -1,5 +1,7 @@
+import contextlib
 import io
 import unittest
+from unittest import mock
 
 from minios.errors import E01, E99, MiniOSError
 from minios.shell import Shell
@@ -127,6 +129,43 @@ class RunLinesTests(unittest.TestCase):
             "minios> help me\n"
             "ERR E02: usage: help\n"
             "minios> exit\n",
+        )
+
+
+class RunInteractiveTests(unittest.TestCase):
+    def run_with_input(self, side_effect):
+        out = io.StringIO()
+        shell = Shell()
+        with mock.patch("builtins.input", side_effect=side_effect) as fake_input:
+            with contextlib.redirect_stdout(out):
+                shell.run_interactive()
+        return out.getvalue(), fake_input, shell
+
+    def test_prompt_is_minios_with_trailing_space(self):
+        text, fake_input, shell = self.run_with_input(["exit"])
+        fake_input.assert_called_once_with("minios> ")
+        self.assertEqual(text, "")
+        self.assertFalse(shell.running)
+
+    def test_output_is_printed_after_each_command(self):
+        text, _, _ = self.run_with_input(["foo", "exit"])
+        self.assertEqual(text, "ERR E01: unknown command 'foo' (type help)\n")
+
+    def test_end_of_input_ends_the_loop(self):
+        text, _, shell = self.run_with_input(["foo", EOFError()])
+        self.assertEqual(text, "ERR E01: unknown command 'foo' (type help)\n\n")
+        self.assertTrue(shell.running)
+
+    def test_ctrl_c_returns_to_the_prompt(self):
+        text, fake_input, _ = self.run_with_input(
+            ["foo", KeyboardInterrupt(), "help me", "exit"]
+        )
+        self.assertEqual(fake_input.call_count, 4)
+        self.assertEqual(
+            text,
+            "ERR E01: unknown command 'foo' (type help)\n"
+            "\n"
+            "ERR E02: usage: help\n",
         )
 
 
