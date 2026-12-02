@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from minios.shell import Shell
 from tests.test_entry import run_minios
@@ -59,8 +60,8 @@ class SchedCommandTest(unittest.TestCase):
             ("sched rr -2", "ERR E03: quantum must be an integer >= 1, got '-2'"),
             ("sched rr two", "ERR E03: quantum must be an integer >= 1, got 'two'"),
             ("sched fcfs 3", "ERR E03: algorithm 'fcfs' takes no quantum, got '3'"),
-            ("sched lifo", "ERR E09: unknown algorithm 'lifo' (fcfs sjf srtf rr priority mlfq)"),
-            ("sched FCFS", "ERR E09: unknown algorithm 'FCFS' (fcfs sjf srtf rr priority mlfq)"),
+            ("sched lifo", "ERR E09: unknown algorithm 'lifo' (fcfs sjf srtf rr priority)"),
+            ("sched FCFS", "ERR E09: unknown algorithm 'FCFS' (fcfs sjf srtf rr priority)"),
         ):
             self.assertEqual(shell.execute(line), want, line)
 
@@ -91,6 +92,43 @@ class SchedCommandTest(unittest.TestCase):
         shell = Shell()
         shell.execute("spawn editor 2 3 1")
         self.assertEqual(shell.execute("sched fcfs").split("\n")[0], "GANTT: [0-IDLE-2] [2-editor-5]")
+
+
+def shell_with(*processes):
+    shell = Shell()
+    for arrival, burst in processes:
+        shell.execute(f"spawn p {arrival} {burst} 1")
+    return shell
+
+
+def too_long(ticks):
+    return f"ERR E03: workload too long: {ticks} ticks (limit 200000)"
+
+
+class SchedLimitTest(unittest.TestCase):
+    def test_one_tick_over_the_limit_is_refused_without_simulating(self):
+        shell = shell_with((0, 200001))
+        with mock.patch("minios.shell.simulate") as simulate:
+            self.assertEqual(shell.execute("sched fcfs"), too_long(200001))
+        simulate.assert_not_called()
+
+    def test_exactly_the_limit_still_runs(self):
+        self.assertTrue(shell_with((0, 200000)).execute("sched fcfs").startswith("GANTT: [0-p-200000]\n"))
+
+    def test_limit_adds_latest_arrival_to_all_bursts(self):
+        shell = shell_with((199990, 5), (0, 6))
+        self.assertEqual(shell.execute("sched rr 4"), too_long(200001))
+
+    def test_huge_values_are_refused(self):
+        self.assertEqual(shell_with((10**15, 10**15)).execute("sched sjf"), too_long(2 * 10**15))
+
+    def test_killed_processes_do_not_count(self):
+        shell = shell_with((0, 10**9), (0, 2))
+        shell.execute("kill 1")
+        self.assertTrue(shell.execute("sched fcfs").startswith("GANTT: [0-p-2]\n"))
+
+    def test_load_and_spawn_stay_unlimited(self):
+        self.assertIn("1000000000", shell_with((0, 10**9)).execute("ps"))
 
 
 if __name__ == "__main__":

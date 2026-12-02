@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from . import probe
 from .errors import E01, E02, E03, E04, E06, E09, E99, MiniOSError
 from .pcb import ProcessTable, State, format_table, parse_int, parse_name
 from .scheduler import format_schedule, simulate
@@ -14,7 +15,8 @@ except ImportError:
 
 PROMPT = "minios> "
 ALGORITHMS = ("fcfs", "sjf", "srtf", "rr", "priority")
-ALGORITHM_HINT = "fcfs sjf srtf rr priority mlfq"
+MAX_SCHED_TICKS = 200000
+PROBE_RUNS = 5
 SCHED_USAGE = "sched <algo> [quantum]"
 
 
@@ -28,7 +30,7 @@ def parse_sched(args):
         raise MiniOSError(E02, f"usage: {SCHED_USAGE}")
     algo, extra = args[0], args[1:]
     if algo not in ALGORITHMS:
-        raise MiniOSError(E09, f"unknown algorithm '{algo}' ({ALGORITHM_HINT})")
+        raise MiniOSError(E09, f"unknown algorithm '{algo}' ({' '.join(ALGORITHMS)})")
     if algo != "rr":
         if extra:
             raise MiniOSError(E03, f"algorithm '{algo}' takes no quantum, got '{extra[0]}'")
@@ -36,6 +38,12 @@ def parse_sched(args):
     if not extra:
         raise MiniOSError(E02, f"usage: {SCHED_USAGE}")
     return algo, parse_int("quantum", extra[0], 1)
+
+
+def check_length(procs):
+    ticks = max(proc.arrival for proc in procs) + sum(proc.burst for proc in procs)
+    if ticks > MAX_SCHED_TICKS:
+        raise MiniOSError(E03, f"workload too long: {ticks} ticks (limit {MAX_SCHED_TICKS})")
 
 
 @dataclass(frozen=True)
@@ -64,6 +72,7 @@ class Shell:
         self.register("kill", "kill <pid>", "terminate a process", self.cmd_kill)
         self.register("reset", "reset", "clear all state", self.cmd_reset)
         self.register("sched", SCHED_USAGE, "simulate CPU scheduling", self.cmd_sched)
+        self.register("probe", "probe", "run the Linux process experiment", self.cmd_probe)
         self.register("exit", "exit", "leave the shell", self.cmd_exit)
 
     def register(self, name, usage, summary, handler):
@@ -147,7 +156,15 @@ class Shell:
         procs = [proc for proc in self.table.procs if proc.state is not State.TERMINATED]
         if not procs:
             raise MiniOSError(E06, "no processes loaded (use load or spawn)")
+        check_length(procs)
         return format_schedule(simulate(procs, algo, quantum))
+
+    def cmd_probe(self, args):
+        expect_args(args, 0, "probe")
+        out = probe.DEFAULT_OUT
+        rows = probe.run_probe(PROBE_RUNS, out)
+        files = f"{(out / 'probe.csv').as_posix()} and {(out / 'system.txt').as_posix()}"
+        return f"{probe.format_summary(rows)}\nwrote {len(rows)} rows to {files}"
 
     def cmd_exit(self, args):
         if args:
