@@ -1,0 +1,157 @@
+# MiniOS
+
+A small operating-system simulator and lab in Python: a shell with a process table, a CPU-scheduling simulator,
+a real multithreaded synchronization lab, the Banker's algorithm, contiguous memory and paging, a Linux process
+experiment, a scheduling benchmark with analysis, and a policy advisor.
+
+## Requirements
+
+- Python 3.10 or newer. The core (`minios/`) uses the standard library only.
+- `analysis.py` needs pandas and matplotlib: `python3 -m pip install -r requirements-analysis.txt`.
+- `probe` needs Linux (`/proc`, `taskset`); on other systems it prints `ERR E11`.
+
+## How to run
+
+```
+python3 -m minios                       # interactive shell, prompt "minios> "
+python3 -m minios --script demo.txt     # run commands from a file; each line is echoed after the prompt
+python3 -m minios --seed 7              # accepted and stored (default 0); no command uses it yet, bench uses seeds 1-10
+python3 -m unittest                     # all tests (also run by GitHub Actions on Python 3.10)
+python3 -m minios.bench [--out PATH]    # write results/bench.csv
+python3 analysis.py [--bench PATH] [--out DIR]   # results/summary.csv and results/plots/*.png
+python3 -m minios.probe [--runs 5] [--out DIR]   # Linux experiment, writes results/probe.csv and system.txt
+```
+
+In `--script` mode errors do not stop the script and the exit code is 0. `exit` or end of input leaves the shell.
+
+## Commands
+
+Type `help` in the shell for the same list. Process ids in `bankers`/`request` start at P0 (row 0 of the file).
+
+| Command | What it does |
+|---|---|
+| `help` | list all commands |
+| `load <file>` | load processes from a CSV (`pid,name,arrival,burst,priority`); replaces the table |
+| `ps` | show the process table |
+| `spawn <name> <arrival> <burst> <priority>` | add one process (pid = highest pid + 1) |
+| `kill <pid>` | mark a process TERMINATED |
+| `reset` | clear processes, Banker's data, memory and page tables |
+| `sched <fcfs\|sjf\|srtf\|priority\|rr> [quantum]` | simulate CPU scheduling; `rr` needs a quantum |
+| `sync race` | two threads add 1,000,000 each, without and then with a lock |
+| `sync bounded-buffer [threads] [seconds]` | producers/consumers, buffer of 5, mutex + two semaphores, live log |
+| `sync philosophers [n] [seconds]` | dining philosophers that cannot deadlock, live log |
+| `bankers <file>` | load available/allocation/max, print the Need matrix and `SAFE: <...>` or `UNSAFE` |
+| `request <pid> <r1> <r2> ...` | resource-request algorithm: `GRANTED` or `DENIED (...)` |
+| `mem init <size>` | create contiguous memory of `<size>` KB |
+| `malloc <pid> <size> <first\|best\|worst>` | allocate one block for a process |
+| `free <pid>` | release the block; neighbouring holes merge |
+| `mem` | memory map, total external fragmentation and largest hole |
+| `pagesize <bytes>` | set the page size |
+| `pagetable <pid> <f0> <f1> ...` | set a process's page table (frame per page) |
+| `translate <pid> <logical>` | `PAGE= OFFSET= FRAME= PHYSICAL=` or `INVALID: page beyond page table` |
+| `advise <file>` | rank 9 scheduling configurations for a workload and recommend one |
+| `probe` | run the Linux process experiment (5 runs) |
+| `bench` | run the scheduler benchmark and write `results/bench.csv` |
+| `exit` | leave the shell |
+
+Defaults: `sync bounded-buffer` 4 threads (half producers, rounded up, 5 items each), `sync philosophers` 5
+philosophers (3 meals each), timeout 3 s; threads 2–64, seconds 1–60.
+
+## Examples
+
+```
+minios> load workloads/sample.csv
+LOADED 4 processes from workloads/sample.csv
+minios> sched rr 4
+GANTT: [0-P1-4] [4-P2-7] [7-P3-11] [11-P4-15] [15-P1-16] [16-P3-20] [20-P4-22]
+PID  CT   TAT  WT   RT
+P1   16   16   11   0
+P2   7    6    3    3
+P3   20   18   10   5
+P4   22   19   13   8
+AVG_WT=9.25 AVG_TAT=14.75 AVG_RT=4.00 CPU_UTIL=100.00% THROUGHPUT=0.18 SWITCHES=6
+minios> bankers workloads/bankers.txt
+NEED
+P0 7 4 3
+P1 1 2 2
+P2 6 0 0
+P3 0 1 1
+P4 4 3 1
+SAFE: <P1,P3,P0,P2,P4>
+minios> request 1 1 0 2
+GRANTED
+minios> mem init 1000
+MEMORY 1000 KB
+minios> malloc 1 100 first
+ALLOCATED P1 [0-100]
+minios> pagesize 4096
+PAGESIZE 4096
+minios> pagetable 1 5 2 7 1
+PAGETABLE P1 5 2 7 1
+minios> translate 1 9000
+PAGE=2 OFFSET=808 FRAME=7 PHYSICAL=29480
+minios> sync philosophers
+[0 ms] phil-0 PICKUP fork=0
+...
+MEALS: P0=3 P1=3 P2=3 P3=3 P4=3
+ALL_ATE: 5 of 5
+```
+
+`sync race` prints `NO_LOCK: total=<n> expected=2000000 lost=<k>` (the lost count changes every run) and
+`WITH_LOCK: total=2000000 expected=2000000 lost=0`.
+
+## Output formats and errors
+
+- Scheduling ties: earlier arrival, then lower PID. RR: a process arriving exactly when a quantum ends joins the
+  ready queue before the pre-empted process.
+- `ps` columns: `PID NAME STATE ARR BURST REM PRIO FIRST FINISH`, `-` for times not set yet.
+- `mem`: one line per region `[start-end] P<pid>` or `[start-end] HOLE`, then
+  `EXTERNAL_FRAG=<n> KB LARGEST_HOLE=<n> KB`.
+- Errors are one line, `ERR <code>: <message>`, and the shell continues:
+
+| Code | Meaning |
+|---|---|
+| E01 | unknown command |
+| E02 | wrong number of arguments (shows the usage) |
+| E03 | bad argument value |
+| E04 | file not found or unreadable |
+| E05 | malformed file content (names the line) |
+| E06 | nothing to work on (no processes, no Banker's file, memory or page size/table not set) |
+| E07 | unknown pid |
+| E08 | duplicate pid |
+| E09 | unknown algorithm, problem or fit |
+| E10 | memory allocation failure |
+| E11 | probe needs Linux |
+| E12 | a sync demo did not finish within its timeout |
+| E99 | unexpected internal error (caught; the shell keeps running) |
+
+`DENIED (...)`, `UNSAFE` and `INVALID: ...` are normal results, not errors.
+
+## Repository layout
+
+```
+minios/      __main__.py shell.py pcb.py scheduler.py sync_lab.py banker.py memory.py probe.py bench.py
+             advisor.py api.py errors.py
+analysis.py  summary table and plots from results/bench.csv
+tests/       unittest suite (runs under pytest too)
+workloads/   sample.csv, starve.csv, bankers.txt, bad_*.csv (malformed inputs for tests)
+results/     bench.csv, summary.csv, probe.csv, system.txt, plots/*.png
+```
+
+## Task split
+
+| Member | Work |
+|---|---|
+| Aliasghar | shell skeleton and REPL, error codes, PCB and process table with CSV loading, shell commands `load` `ps` `spawn` `kill` `reset`, Banker's algorithm core, contiguous-memory core |
+| Muhammad Hassan | CPU scheduler (FCFS, SJF, SRTF, Priority, RR) and `sched`, sync lab and `sync`, shell commands `bankers` `request` `mem` `malloc` `free`, paging and `pagesize` `pagetable` `translate`, Linux probe and `probe`, benchmark and `bench`, analysis and plots, policy advisor and `advise`, HTTP API for the GUI, CI workflow, fuzz tests |
+
+Git history shows the author of every commit.
+
+## Known limitations
+
+- The scheduler is a tick simulator: context switches are counted but cost no time.
+- The race demo calls an empty function between reading and writing the counter. Plain `counter += 1` lost no
+  updates on CPython 3.10–3.14 in our measurements, because the interpreter switches threads only at certain points.
+- `probe` works only on Linux; its numbers depend on the machine and load at the time of the run.
+- Not implemented yet: `ps --tree`/`fork`/`log`, `sync readers-writers`, `sync philosophers --deadlock`, `detect`,
+  TLB, `pagerep`, aging/MLFQ, the `gui` command.
