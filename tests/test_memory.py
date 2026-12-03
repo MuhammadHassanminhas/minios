@@ -2,7 +2,15 @@ import random
 import unittest
 
 from minios.errors import MiniOSError
-from minios.memory import ContiguousMemory, Region, format_mem, require_memory
+from minios.memory import (
+    ContiguousMemory,
+    Paging,
+    Region,
+    format_mem,
+    format_translation,
+    require_memory,
+    translate,
+)
 
 
 class MallocBasicTests(unittest.TestCase):
@@ -229,6 +237,85 @@ class MapAndFormatTests(unittest.TestCase):
             holes = [r for r in memory.regions if r.is_hole]
             self.assertFalse(any(a.end == b.start for a, b in zip(memory.regions, memory.regions[1:]) if a.is_hole and b.is_hole))
             self.assertEqual(memory.snapshot().external_frag_kb, sum(h.size for h in holes))
+
+
+def lecture_paging():
+    paging = Paging()
+    paging.set_page_size(4096)
+    paging.set_table(1, [5, 2, 7, 1])
+    return paging
+
+
+class TranslateTests(unittest.TestCase):
+    def test_lecture_self_check_9000_is_29480(self):
+        text = format_translation(lecture_paging().translate(1, 9000))
+        self.assertEqual(text, "PAGE=2 OFFSET=808 FRAME=7 PHYSICAL=29480")
+
+    def test_16400_is_beyond_the_table(self):
+        result = lecture_paging().translate(1, 16400)
+        self.assertEqual((result.valid, result.page, result.offset), (False, 4, 16))
+        self.assertEqual(format_translation(result), "INVALID: page beyond page table")
+
+    def test_page_edges_by_hand(self):
+        paging = lecture_paging()
+        cases = {0: (0, 0, 5, 20480), 4095: (0, 4095, 5, 24575), 4096: (1, 0, 2, 8192), 16383: (3, 4095, 1, 8191)}
+        for logical, expected in cases.items():
+            result = paging.translate(1, logical)
+            self.assertEqual((result.page, result.offset, result.frame, result.physical), expected, logical)
+        self.assertFalse(paging.translate(1, 16384).valid)
+
+    def test_page_size_one_maps_each_address_to_its_frame(self):
+        self.assertEqual(translate(1, [9, 3], 1).physical, 3)
+        self.assertFalse(translate(1, [9, 3], 2).valid)
+
+    def test_redefined_table_replaces_the_old_one(self):
+        paging = lecture_paging()
+        paging.set_table(1, [0])
+        self.assertEqual(paging.translate(1, 100).physical, 100)
+        self.assertFalse(paging.translate(1, 9000).valid)
+
+    def test_tables_are_kept_per_pid(self):
+        paging = lecture_paging()
+        paging.set_table(2, [3])
+        self.assertEqual(paging.translate(2, 10).physical, 12298)
+        self.assertEqual(paging.translate(1, 10).physical, 20490)
+
+
+class TranslateErrorTests(unittest.TestCase):
+    def code(self, action):
+        with self.assertRaises(MiniOSError) as caught:
+            action()
+        return caught.exception.code, caught.exception.message
+
+    def test_translate_before_pagesize_is_e06(self):
+        paging = Paging()
+        paging.set_table(1, [5])
+        self.assertEqual(
+            self.code(lambda: paging.translate(1, 0)),
+            ("E06", "page size not set (use pagesize <bytes>)"),
+        )
+
+    def test_translate_without_table_is_e06(self):
+        self.assertEqual(
+            self.code(lambda: lecture_paging().translate(2, 0)),
+            ("E06", "no page table for pid 2 (use pagetable <pid> <f0 f1 ...>)"),
+        )
+
+    def test_negative_logical_is_e03(self):
+        self.assertEqual(self.code(lambda: lecture_paging().translate(1, -1))[0], "E03")
+
+    def test_bad_page_size_frames_and_pid_are_e03(self):
+        paging = Paging()
+        for action in (
+            lambda: paging.set_page_size(0),
+            lambda: paging.set_page_size("4096"),
+            lambda: paging.set_table(1, []),
+            lambda: paging.set_table(1, [5, -1]),
+            lambda: paging.set_table(-1, [5]),
+            lambda: paging.set_table(1, [True]),
+        ):
+            self.assertEqual(self.code(action)[0], "E03")
+        self.assertEqual(paging.tables, {})
 
 
 if __name__ == "__main__":

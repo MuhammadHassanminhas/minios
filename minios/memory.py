@@ -123,3 +123,53 @@ class ContiguousMemory:
         index = self.regions.index(hole)
         self.regions[index : index + 1] = pieces
         return block
+
+
+@dataclass(frozen=True)
+class Translation:
+    valid: bool
+    page: int
+    offset: int
+    frame: object
+    physical: object
+
+
+def translate(page_size, table, logical):
+    check_int("page size", page_size, 1)
+    check_int("logical address", logical, 0)
+    page, offset = divmod(logical, page_size)
+    if page >= len(table):
+        return Translation(False, page, offset, None, None)
+    frame = table[page]
+    return Translation(True, page, offset, frame, frame * page_size + offset)
+
+
+def format_translation(result):
+    if not result.valid:
+        return "INVALID: page beyond page table"
+    return (
+        f"PAGE={result.page} OFFSET={result.offset} FRAME={result.frame} PHYSICAL={result.physical}"
+    )
+
+
+class Paging:
+    def __init__(self):
+        self.page_size = None
+        self.tables = {}
+
+    def set_page_size(self, size):
+        self.page_size = check_int("page size", size, 1)
+
+    def set_table(self, pid, frames):
+        check_int("pid", pid, 0)
+        if not frames:
+            raise MiniOSError(E03, "page table needs at least one frame")
+        self.tables[pid] = [check_int("frame", frame, 0) for frame in frames]
+
+    def translate(self, pid, logical):
+        if self.page_size is None:
+            raise MiniOSError(E06, "page size not set (use pagesize <bytes>)")
+        table = self.tables.get(pid)
+        if table is None:
+            raise MiniOSError(E06, f"no page table for pid {pid} (use pagetable <pid> <f0 f1 ...>)")
+        return translate(self.page_size, table, logical)

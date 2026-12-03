@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from . import banker, bench, probe
+from . import banker, bench, memory, probe
 from .errors import E01, E02, E03, E04, E06, E09, E99, MiniOSError
 from .pcb import ProcessTable, State, format_table, parse_int, parse_name
 from .scheduler import format_schedule, simulate
@@ -19,6 +19,8 @@ MAX_SCHED_TICKS = 200000
 PROBE_RUNS = 5
 SCHED_USAGE = "sched <algo> [quantum]"
 REQUEST_USAGE = "request <pid> <r1> <r2> ..."
+MEM_USAGE = "mem [init <size>]"
+PAGETABLE_USAGE = "pagetable <pid> <f0> <f1> ..."
 
 
 def expect_args(args, count, usage):
@@ -61,6 +63,8 @@ class Shell:
         self.running = True
         self.table = ProcessTable()
         self.banker = None
+        self.memory = None
+        self.paging = memory.Paging()
         self.commands = {}
         self.register("help", "help", "list all commands", self.cmd_help)
         self.register("load", "load <file>", "load processes from a CSV file", self.cmd_load)
@@ -78,6 +82,16 @@ class Shell:
             "bankers", "bankers <file>", "load a Banker's file and check safety", self.cmd_bankers
         )
         self.register("request", REQUEST_USAGE, "request resources for a process", self.cmd_request)
+        self.register("mem", MEM_USAGE, "show the memory map or create memory", self.cmd_mem)
+        self.register(
+            "malloc", "malloc <pid> <size> <fit>", "allocate a block (first best worst)", self.cmd_malloc
+        )
+        self.register("free", "free <pid>", "release a process's block", self.cmd_free)
+        self.register("pagesize", "pagesize <bytes>", "set the page size", self.cmd_pagesize)
+        self.register("pagetable", PAGETABLE_USAGE, "set a process's page table", self.cmd_pagetable)
+        self.register(
+            "translate", "translate <pid> <logical>", "turn a logical address into a physical one", self.cmd_translate
+        )
         self.register("probe", "probe", "run the Linux process experiment", self.cmd_probe)
         self.register("bench", "bench", "run the scheduler benchmark", self.cmd_bench)
         self.register("exit", "exit", "leave the shell", self.cmd_exit)
@@ -157,6 +171,8 @@ class Shell:
         expect_args(args, 0, "reset")
         self.table.reset()
         self.banker = None
+        self.memory = None
+        self.paging = memory.Paging()
         return "RESET"
 
     def cmd_sched(self, args):
@@ -180,6 +196,44 @@ class Shell:
         pid = parse_int("pid", args[0], 0)
         vector = [parse_int("request value", word, 0) for word in args[1:]]
         return banker.request(self.banker, pid, vector).verdict
+
+    def cmd_mem(self, args):
+        if not args:
+            return memory.format_mem(memory.require_memory(self.memory).snapshot())
+        if len(args) != 2 or args[0] != "init":
+            raise MiniOSError(E02, f"usage: {MEM_USAGE}")
+        self.memory = memory.ContiguousMemory(parse_int("memory size", args[1], 1))
+        return f"MEMORY {self.memory.size_kb} KB"
+
+    def cmd_malloc(self, args):
+        expect_args(args, 3, "malloc <pid> <size> <fit>")
+        space = memory.require_memory(self.memory)
+        pid, size = parse_int("pid", args[0], 0), parse_int("size", args[1], 1)
+        block = space.malloc(pid, size, args[2])
+        return f"ALLOCATED P{pid} [{block.start}-{block.end}]"
+
+    def cmd_free(self, args):
+        expect_args(args, 1, "free <pid>")
+        block = memory.require_memory(self.memory).free(parse_int("pid", args[0], 0))
+        return f"FREED P{block.pid} [{block.start}-{block.end}]"
+
+    def cmd_pagesize(self, args):
+        expect_args(args, 1, "pagesize <bytes>")
+        self.paging.set_page_size(parse_int("page size", args[0], 1))
+        return f"PAGESIZE {self.paging.page_size}"
+
+    def cmd_pagetable(self, args):
+        if len(args) < 2:
+            raise MiniOSError(E02, f"usage: {PAGETABLE_USAGE}")
+        pid = parse_int("pid", args[0], 0)
+        frames = [parse_int("frame", word, 0) for word in args[1:]]
+        self.paging.set_table(pid, frames)
+        return f"PAGETABLE P{pid} " + " ".join(str(frame) for frame in frames)
+
+    def cmd_translate(self, args):
+        expect_args(args, 2, "translate <pid> <logical>")
+        pid, logical = parse_int("pid", args[0], 0), parse_int("logical address", args[1], 0)
+        return memory.format_translation(self.paging.translate(pid, logical))
 
     def cmd_probe(self, args):
         expect_args(args, 0, "probe")
