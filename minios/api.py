@@ -92,13 +92,15 @@ def schedule_data(result):
 
 
 def post_sched(shell, body):
-    if body.get("preempt") or body.get("aging"):
-        raise MiniOSError(E03, "preempt and aging are not available")
     words = [str(field(body, "algo"))]
     if body.get("quantum") is not None:
         words.append(str(body["quantum"]))
-    algo, quantum = parse_sched(words)
-    return schedule_data(simulate(active_processes(shell), algo, quantum))
+    for flag in ("preempt", "aging"):
+        if body.get(flag, False) not in (True, False):
+            raise MiniOSError(E03, f"{flag} must be true or false")
+    words += [f"--{flag}" for flag in ("preempt", "aging") if body.get(flag) is True]
+    algo, quantum, options = parse_sched(words)
+    return schedule_data(simulate(active_processes(shell), algo, quantum, **options))
 
 
 def post_compare(shell, body):

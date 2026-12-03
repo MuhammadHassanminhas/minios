@@ -118,6 +118,13 @@ class ScheduleApiTest(ApiCase):
             self.assertEqual((status, f"ERR {code}: {message}"), (400, self.server.shell.execute(line)))
         self.assertEqual(self.error("/api/sched", {"algo": "fcfs", "aging": True})[:2], (400, "E03"))
 
+    def test_preempt_and_aging_match_the_repl(self):
+        for flags in ({"preempt": True}, {"aging": True}, {"preempt": True, "aging": True}):
+            data = self.ok("/api/sched", dict({"algo": "priority"}, **flags))
+            line = "sched priority " + " ".join(f"--{name}" for name in flags)
+            self.assertEqual(data["text"], self.server.shell.execute(line), line)
+        self.assertEqual(self.error("/api/sched", {"algo": "priority", "preempt": "yes"})[:2], (400, "E03"))
+
     def test_empty_table_and_tick_limit(self):
         self.ok("/api/reset", {})
         self.assertEqual(self.error("/api/sched", {"algo": "fcfs"})[:2], (400, "E06"))

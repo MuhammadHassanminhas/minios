@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+AGING_TICKS = 5
+
 
 @dataclass(frozen=True)
 class Segment:
@@ -73,12 +75,23 @@ def _queue_order(ready, key):
     return list(ready) if key is None else sorted(ready, key=key)
 
 
-def _sort_key(algo, remaining):
+def _sort_key(algo, remaining, effective):
     if algo == "rr":
         return None
     if algo == "srtf":
         return lambda proc: (remaining[proc.pid], proc.arrival, proc.pid)
+    if algo == "priority":
+        return lambda proc: (effective(proc), proc.arrival, proc.pid)
     return SELECTORS[algo]
+
+
+def _aged_priority(waited, aging):
+    def effective(proc):
+        if not aging:
+            return proc.priority
+        return max(0, proc.priority - waited[proc.pid] // AGING_TICKS)
+
+    return effective
 
 
 def _dispatch_reason(chosen, ready, algo, key):
@@ -92,28 +105,35 @@ def _dispatch_reason(chosen, ready, algo, key):
     return f"dispatch: {REASONS[algo]}"
 
 
-def _preempt_reason(algo, running, ready, remaining, expired):
+def _preempt_reason(algo, running, ready, remaining, expired, priority_of):
     if algo == "rr" and expired:
         return "quantum expired"
     if algo == "srtf" and any(remaining[other.pid] < remaining[running.pid] for other in ready):
         return "preempt: shorter remaining"
+    if priority_of and any(priority_of(other) < priority_of(running) for other in ready):
+        return "preempt: higher priority"
     return None
 
 
-def run_ticks(procs, algo, quantum=None):
-    # Lecture 7 (ch. 6): tick-driven CPU scheduling, ready queue, dispatcher and pre-emption
+def run_ticks(procs, algo, quantum=None, preempt=False, aging=False):
+    # Lecture 7 (ch. 6): tick-driven CPU scheduling, ready queue, dispatcher, pre-emption and aging
     if algo == "rr" and (quantum is None or quantum < 1):
         raise ValueError("rr needs a quantum >= 1")
+    if (preempt or aging) and algo != "priority":
+        raise ValueError("preempt and aging need the priority algorithm")
     pending = sorted(procs, key=_arrival_order)
     remaining = {proc.pid: proc.burst for proc in procs}
-    key = _sort_key(algo, remaining)
+    waited = {proc.pid: 0 for proc in procs}
+    effective = _aged_priority(waited, aging)
+    key = _sort_key(algo, remaining, effective)
+    priority_of = effective if preempt else None
     ready, trace, running, used, t = [], [], None, 0, 0
     while pending or ready or running:
         events, reason = [], "running" if running else "idle"
         while pending and pending[0].arrival == t:
             ready.append(pending.pop(0))
             events.append(_event(ready[-1], "NEW", "READY"))
-        preempted = _preempt_reason(algo, running, ready, remaining, used == quantum) if running else None
+        preempted = _preempt_reason(algo, running, ready, remaining, used == quantum, priority_of) if running else None
         if preempted:
             ready.append(running)
             events.append(_event(running, "RUNNING", "READY"))
@@ -125,6 +145,8 @@ def run_ticks(procs, algo, quantum=None):
             reason = preempted or _dispatch_reason(running, ready, algo, key)
         order = [proc.pid for proc in _queue_order(ready, key)]
         trace.append(TraceTick(t, running.pid if running else None, order, events, reason))
+        for proc in ready:
+            waited[proc.pid] += 1
         if running:
             remaining[running.pid] -= 1
             used += 1
@@ -164,9 +186,9 @@ def _mean(values):
     return sum(values) / len(values) if values else 0.0
 
 
-def simulate(procs, algo, quantum=None):
+def simulate(procs, algo, quantum=None, preempt=False, aging=False):
     # Lecture 7 (ch. 6): scheduling criteria — CT, TAT, WT, RT, utilisation, throughput
-    trace = run_ticks(procs, algo, quantum)
+    trace = run_ticks(procs, algo, quantum, preempt, aging)
     gantt = build_gantt(trace, procs)
     rows = [_row(proc, gantt) for proc in sorted(procs, key=lambda proc: proc.pid)]
     makespan = len(trace)

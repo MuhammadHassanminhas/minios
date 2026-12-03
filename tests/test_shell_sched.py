@@ -15,7 +15,7 @@ SAMPLE_FCFS = (
     "P4   22   19   13   13\n"
     "AVG_WT=5.75 AVG_TAT=11.25 AVG_RT=5.75 CPU_UTIL=100.00% THROUGHPUT=0.18 SWITCHES=3\n"
 )
-USAGE = "ERR E02: usage: sched <algo> [quantum]"
+USAGE = "ERR E02: usage: sched <algo> [quantum] [--preempt] [--aging]"
 EMPTY = "ERR E06: no processes loaded (use load or spawn)"
 
 

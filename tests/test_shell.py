@@ -29,7 +29,7 @@ HELP_TEXT = (
     "spawn <name> <arrival> <burst> <priority>  - add one process\n"
     "kill <pid>  - terminate a process\n"
     "reset  - clear all state\n"
-    "sched <algo> [quantum]  - simulate CPU scheduling\n"
+    "sched <algo> [quantum] [--preempt] [--aging]  - simulate CPU scheduling (aging: priority -1 per 5 ticks ready)\n"
     "sync <problem> [threads] [seconds]  - run a real multithreaded demo\n"
     "bankers <file>  - load a Banker's file and check safety\n"
     "request <pid> <r1> <r2> ...  - request resources for a process\n"

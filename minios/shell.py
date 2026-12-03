@@ -10,7 +10,7 @@ from typing import Callable
 from . import advisor, banker, bench, memory, probe, sync_lab
 from .errors import E01, E02, E03, E04, E06, E09, E99, MiniOSError
 from .pcb import ProcessTable, State, format_table, parse_int, parse_name
-from .scheduler import format_schedule, simulate
+from .scheduler import AGING_TICKS, format_schedule, simulate
 
 try:
     import readline
@@ -21,7 +21,8 @@ PROMPT = "minios> "
 ALGORITHMS = ("fcfs", "sjf", "srtf", "rr", "priority")
 MAX_SCHED_TICKS = 200000
 PROBE_RUNS = 5
-SCHED_USAGE = "sched <algo> [quantum]"
+SCHED_USAGE = "sched <algo> [quantum] [--preempt] [--aging]"
+SCHED_FLAGS = ("--preempt", "--aging")
 REQUEST_USAGE = "request <pid> <r1> <r2> ..."
 MEM_USAGE = "mem [init <size>]"
 PAGETABLE_USAGE = "pagetable <pid> <f0> <f1> ..."
@@ -64,19 +65,34 @@ def expect_args(args, count, usage):
         raise MiniOSError(E02, f"usage: {usage}")
 
 
+def split_sched_flags(args):
+    flags = [word for word in args if word.startswith("--")]
+    for flag in flags:
+        if flag not in SCHED_FLAGS:
+            raise MiniOSError(E03, f"unknown flag '{flag}' ({' '.join(SCHED_FLAGS)})")
+        if flags.count(flag) > 1:
+            raise MiniOSError(E03, f"flag '{flag}' given twice")
+    return [word for word in args if not word.startswith("--")], flags
+
+
+# Lecture 7 (ch. 6): sched options — algorithm, RR quantum, priority pre-emption and aging
 def parse_sched(args):
-    if not 1 <= len(args) <= 2:
+    words, flags = split_sched_flags(args)
+    if not 1 <= len(words) <= 2:
         raise MiniOSError(E02, f"usage: {SCHED_USAGE}")
-    algo, extra = args[0], args[1:]
+    algo, extra = words[0], words[1:]
     if algo not in ALGORITHMS:
         raise MiniOSError(E09, f"unknown algorithm '{algo}' ({' '.join(ALGORITHMS)})")
+    if flags and algo != "priority":
+        raise MiniOSError(E03, f"flag '{flags[0]}' only works with priority")
+    options = {"preempt": "--preempt" in flags, "aging": "--aging" in flags}
     if algo != "rr":
         if extra:
             raise MiniOSError(E03, f"algorithm '{algo}' takes no quantum, got '{extra[0]}'")
-        return algo, None
+        return algo, None, options
     if not extra:
         raise MiniOSError(E02, f"usage: {SCHED_USAGE}")
-    return algo, parse_int("quantum", extra[0], 1)
+    return algo, parse_int("quantum", extra[0], 1), options
 
 
 def parse_bounded(label, text, low, high):
@@ -136,7 +152,8 @@ class Shell:
         )
         self.register("kill", "kill <pid>", "terminate a process", self.cmd_kill)
         self.register("reset", "reset", "clear all state", self.cmd_reset)
-        self.register("sched", SCHED_USAGE, "simulate CPU scheduling", self.cmd_sched)
+        sched_summary = f"simulate CPU scheduling (aging: priority -1 per {AGING_TICKS} ticks ready)"
+        self.register("sched", SCHED_USAGE, sched_summary, self.cmd_sched)
         self.register("sync", SYNC_USAGE, "run a real multithreaded demo", self.cmd_sync)
         self.register(
             "bankers", "bankers <file>", "load a Banker's file and check safety", self.cmd_bankers
@@ -243,12 +260,12 @@ class Shell:
         return "RESET"
 
     def cmd_sched(self, args):
-        algo, quantum = parse_sched(args)
+        algo, quantum, options = parse_sched(args)
         procs = [proc for proc in self.table.procs if proc.state is not State.TERMINATED]
         if not procs:
             raise MiniOSError(E06, "no processes loaded (use load or spawn)")
         check_length(procs)
-        return format_schedule(simulate(procs, algo, quantum))
+        return format_schedule(simulate(procs, algo, quantum, **options))
 
     # Lecture 8 (ch. 5): sync lab — run a real threaded demo, live log printed by the main thread
     def cmd_sync(self, args):
