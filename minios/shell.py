@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from . import bench, probe
+from . import banker, bench, probe
 from .errors import E01, E02, E03, E04, E06, E09, E99, MiniOSError
 from .pcb import ProcessTable, State, format_table, parse_int, parse_name
 from .scheduler import format_schedule, simulate
@@ -18,6 +18,7 @@ ALGORITHMS = ("fcfs", "sjf", "srtf", "rr", "priority")
 MAX_SCHED_TICKS = 200000
 PROBE_RUNS = 5
 SCHED_USAGE = "sched <algo> [quantum]"
+REQUEST_USAGE = "request <pid> <r1> <r2> ..."
 
 
 def expect_args(args, count, usage):
@@ -59,6 +60,7 @@ class Shell:
         self.seed = seed
         self.running = True
         self.table = ProcessTable()
+        self.banker = None
         self.commands = {}
         self.register("help", "help", "list all commands", self.cmd_help)
         self.register("load", "load <file>", "load processes from a CSV file", self.cmd_load)
@@ -72,6 +74,10 @@ class Shell:
         self.register("kill", "kill <pid>", "terminate a process", self.cmd_kill)
         self.register("reset", "reset", "clear all state", self.cmd_reset)
         self.register("sched", SCHED_USAGE, "simulate CPU scheduling", self.cmd_sched)
+        self.register(
+            "bankers", "bankers <file>", "load a Banker's file and check safety", self.cmd_bankers
+        )
+        self.register("request", REQUEST_USAGE, "request resources for a process", self.cmd_request)
         self.register("probe", "probe", "run the Linux process experiment", self.cmd_probe)
         self.register("bench", "bench", "run the scheduler benchmark", self.cmd_bench)
         self.register("exit", "exit", "leave the shell", self.cmd_exit)
@@ -150,6 +156,7 @@ class Shell:
     def cmd_reset(self, args):
         expect_args(args, 0, "reset")
         self.table.reset()
+        self.banker = None
         return "RESET"
 
     def cmd_sched(self, args):
@@ -159,6 +166,20 @@ class Shell:
             raise MiniOSError(E06, "no processes loaded (use load or spawn)")
         check_length(procs)
         return format_schedule(simulate(procs, algo, quantum))
+
+    def cmd_bankers(self, args):
+        expect_args(args, 1, "bankers <file>")
+        self.banker = banker.load_bankers(args[0])
+        return banker.format_need(self.banker) + "\n" + banker.format_safe(banker.safety(self.banker))
+
+    def cmd_request(self, args):
+        if len(args) < 2:
+            raise MiniOSError(E02, f"usage: {REQUEST_USAGE}")
+        if self.banker is None:
+            raise MiniOSError(E06, "no bankers file loaded (use bankers <file>)")
+        pid = parse_int("pid", args[0], 0)
+        vector = [parse_int("request value", word, 0) for word in args[1:]]
+        return banker.request(self.banker, pid, vector).verdict
 
     def cmd_probe(self, args):
         expect_args(args, 0, "probe")

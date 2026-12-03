@@ -30,6 +30,8 @@ HELP_TEXT = (
     "kill <pid>  - terminate a process\n"
     "reset  - clear all state\n"
     "sched <algo> [quantum]  - simulate CPU scheduling\n"
+    "bankers <file>  - load a Banker's file and check safety\n"
+    "request <pid> <r1> <r2> ...  - request resources for a process\n"
     "probe  - run the Linux process experiment\n"
     "bench  - run the scheduler benchmark\n"
     "exit  - leave the shell"
@@ -457,7 +459,7 @@ class ShellCommandTests(unittest.TestCase):
 
     def test_commands_are_registered_in_the_order_of_the_brief(self):
         self.assertEqual(
-            list(self.shell.commands), ["help", "load", "ps", "spawn", "kill", "reset", "sched", "probe", "bench", "exit"]
+            list(self.shell.commands), ["help", "load", "ps", "spawn", "kill", "reset", "sched", "bankers", "request", "probe", "bench", "exit"]
         )
 
 
