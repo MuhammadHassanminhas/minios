@@ -42,6 +42,7 @@ HELP_TEXT = (
     "advise <file>  - recommend a scheduling policy for a CSV\n"
     "probe  - run the Linux process experiment\n"
     "bench  - run the scheduler benchmark\n"
+    "gui [port]  - start the HTTP API for the GUI\n"
     "exit  - leave the shell"
 )
 
@@ -467,7 +468,7 @@ class ShellCommandTests(unittest.TestCase):
 
     def test_commands_are_registered_in_the_order_of_the_brief(self):
         self.assertEqual(
-            list(self.shell.commands), ["help", "load", "ps", "spawn", "kill", "reset", "sched", "sync", "bankers", "request", "mem", "malloc", "free", "pagesize", "pagetable", "translate", "advise", "probe", "bench", "exit"]
+            list(self.shell.commands), ["help", "load", "ps", "spawn", "kill", "reset", "sched", "sync", "bankers", "request", "mem", "malloc", "free", "pagesize", "pagetable", "translate", "advise", "probe", "bench", "gui", "exit"]
         )
 
 

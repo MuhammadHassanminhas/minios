@@ -52,6 +52,7 @@ Type `help` in the shell for the same list. Process ids in `bankers`/`request` s
 | `advise <file>` | rank 9 scheduling configurations for a workload and recommend one |
 | `probe` | run the Linux process experiment (5 runs) |
 | `bench` | run the scheduler benchmark and write `results/bench.csv` |
+| `gui [port]` | start the HTTP API on 127.0.0.1 (default port 8765, `0` = any free port) in the background, print `GUI <url>` and open the browser; under `--script` no browser opens |
 | `exit` | leave the shell |
 
 Defaults: `sync bounded-buffer` 4 threads (half producers, rounded up, 5 items each), `sync philosophers` 5
@@ -154,4 +155,5 @@ Git history shows the author of every commit.
   updates on CPython 3.10–3.14 in our measurements, because the interpreter switches threads only at certain points.
 - `probe` works only on Linux; its numbers depend on the machine and load at the time of the run.
 - Not implemented yet: `ps --tree`/`fork`/`log`, `sync readers-writers`, `sync philosophers --deadlock`, `detect`,
-  TLB, `pagerep`, aging/MLFQ, the `gui` command.
+  TLB, `pagerep`, aging/MLFQ.
+- `gui` serves only the JSON API (`/api/...`) so far; the browser page itself comes later.

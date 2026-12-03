@@ -1,5 +1,8 @@
+import errno
 import re
 import sys
+import threading
+import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -26,6 +29,31 @@ SYNC_USAGE = "sync <problem> [threads] [seconds]"
 SYNC_PROBLEMS = ("race", "bounded-buffer", "philosophers")
 MAX_SYNC_THREADS = 64
 MAX_SYNC_SECONDS = 60
+GUI_USAGE = "gui [port]"
+MAX_PORT = 65535
+GUI_THREAD = "minios-gui"
+
+
+def parse_port(text):
+    if not re.fullmatch(r"[0-9]+", text) or int(text) > MAX_PORT:
+        raise MiniOSError(E03, f"port must be an integer from 0 to {MAX_PORT}, got '{text}'")
+    return int(text)
+
+
+def start_gui(shell, api, port):
+    try:
+        server = api.make_server(shell, port)
+    except OSError as error:
+        if error.errno == errno.EADDRINUSE:
+            raise MiniOSError(E03, f"port {port} is in use") from None
+        raise MiniOSError(E03, f"cannot use port {port} ({error.strerror})") from None
+    threading.Thread(target=server.serve_forever, name=GUI_THREAD, daemon=True).start()
+    return server
+
+
+def gui_url(server):
+    host, port = server.server_address[:2]
+    return f"http://{host}:{port}/"
 
 
 def expect_args(args, count, usage):
@@ -78,6 +106,8 @@ class Shell:
     def __init__(self, seed=0):
         self.seed = seed
         self.running = True
+        self.interactive = False
+        self.gui = None
         self.emit = None
         self.table = ProcessTable()
         self.banker = None
@@ -114,6 +144,7 @@ class Shell:
         self.register("advise", "advise <file>", "recommend a scheduling policy for a CSV", self.cmd_advise)
         self.register("probe", "probe", "run the Linux process experiment", self.cmd_probe)
         self.register("bench", "bench", "run the scheduler benchmark", self.cmd_bench)
+        self.register("gui", GUI_USAGE, "start the HTTP API for the GUI", self.cmd_gui)
         self.register("exit", "exit", "leave the shell", self.cmd_exit)
 
     def register(self, name, usage, summary, handler):
@@ -146,6 +177,7 @@ class Shell:
 
     def run_interactive(self):
         self.emit = lambda text: print(text, flush=True)
+        self.interactive = True
         while self.running:
             try:
                 line = input(PROMPT)
@@ -298,6 +330,18 @@ class Shell:
         except OSError:
             raise MiniOSError(E04, f"cannot open '{bench.DEFAULT_OUT.as_posix()}'") from None
         return f"wrote {len(rows)} rows to {path.as_posix()}"
+
+    def cmd_gui(self, args):
+        from . import api
+
+        if len(args) > 1:
+            raise MiniOSError(E02, f"usage: {GUI_USAGE}")
+        port = parse_port(args[0]) if args else api.DEFAULT_PORT
+        if self.gui is None:
+            self.gui = start_gui(self, api, port)
+            if self.interactive:
+                webbrowser.open(gui_url(self.gui))
+        return f"GUI {gui_url(self.gui)}"
 
     def cmd_exit(self, args):
         if args:

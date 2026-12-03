@@ -28,6 +28,7 @@ HELP_BLOCK = (
     "advise <file>  - recommend a scheduling policy for a CSV\n"
     "probe  - run the Linux process experiment\n"
     "bench  - run the scheduler benchmark\n"
+    "gui [port]  - start the HTTP API for the GUI\n"
     "exit  - leave the shell\n"
 )
 
