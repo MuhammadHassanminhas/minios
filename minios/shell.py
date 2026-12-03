@@ -21,6 +21,7 @@ PROMPT = "minios> "
 ALGORITHMS = ("fcfs", "sjf", "srtf", "rr", "priority", "mlfq")
 MAX_SCHED_TICKS = 200000
 PROBE_RUNS = 5
+PROBE_USAGE = "probe [--policy normal|batch|rr] [--cores 1|all]"
 SCHED_USAGE = "sched <algo> [quantum] [--preempt] [--aging]"
 SCHED_FLAGS = ("--preempt", "--aging")
 REQUEST_USAGE = "request <pid> <r1> <r2> ..."
@@ -115,6 +116,19 @@ def parse_sync_numbers(extra, default_threads):
     return threads, seconds
 
 
+def parse_probe(args):
+    options = {"--policy": "normal", "--cores": "1"}
+    pairs = list(zip(args[::2], args[1::2]))
+    if len(args) % 2 or len(pairs) > len(options) or len({flag for flag, _ in pairs}) != len(pairs):
+        raise MiniOSError(E02, f"usage: {PROBE_USAGE}")
+    for flag, value in pairs:
+        if flag not in options:
+            raise MiniOSError(E03, f"unknown flag '{flag}' ({' '.join(options)})")
+        options[flag] = value
+    probe.check_options(options["--policy"], options["--cores"])
+    return options
+
+
 def check_length(procs):
     ticks = max(proc.arrival for proc in procs) + sum(proc.burst for proc in procs)
     if ticks > MAX_SCHED_TICKS:
@@ -174,7 +188,7 @@ class Shell:
         self.register("tlb", TLB_USAGE, "translate addresses through a 4-entry LRU TLB", self.cmd_tlb)
         self.register("pagerep", PAGEREP_USAGE, "count page faults for a reference string", self.cmd_pagerep)
         self.register("advise", "advise <file>", "recommend a scheduling policy for a CSV", self.cmd_advise)
-        self.register("probe", "probe", "run the Linux process experiment", self.cmd_probe)
+        self.register("probe", PROBE_USAGE, "run the Linux process experiment", self.cmd_probe)
         self.register("bench", "bench", "run the scheduler benchmark", self.cmd_bench)
         self.register("gui", GUI_USAGE, "start the HTTP API for the GUI", self.cmd_gui)
         self.register("exit", "exit", "leave the shell", self.cmd_exit)
@@ -384,9 +398,9 @@ class Shell:
         return advisor.format_advice(advisor.advise(procs))
 
     def cmd_probe(self, args):
-        expect_args(args, 0, "probe")
+        options = parse_probe(args)
         out = probe.DEFAULT_OUT
-        rows = probe.run_probe(PROBE_RUNS, out)
+        rows = probe.run_probe(PROBE_RUNS, out, options["--policy"], options["--cores"])
         files = f"{(out / 'probe.csv').as_posix()} and {(out / 'system.txt').as_posix()}"
         return f"{probe.format_summary(rows)}\nwrote {len(rows)} rows to {files}"
 

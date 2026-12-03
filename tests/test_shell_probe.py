@@ -21,7 +21,7 @@ class ProbeCommandTest(unittest.TestCase):
 
     def test_extra_argument_is_e02_and_nothing_runs(self):
         with mock.patch("minios.probe.run_probe") as run_probe:
-            self.assertEqual(Shell().execute("probe 3"), "ERR E02: usage: probe")
+            self.assertEqual(Shell().execute("probe 3"), "ERR E02: usage: probe [--policy normal|batch|rr] [--cores 1|all]")
         run_probe.assert_not_called()
 
 

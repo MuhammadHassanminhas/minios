@@ -30,7 +30,7 @@ HELP_BLOCK = (
     "tlb <pid> <logical...>  - translate addresses through a 4-entry LRU TLB\n"
     "pagerep <fifo|lru|opt|all> <frames> <ref...>  - count page faults for a reference string\n"
     "advise <file>  - recommend a scheduling policy for a CSV\n"
-    "probe  - run the Linux process experiment\n"
+    "probe [--policy normal|batch|rr] [--cores 1|all]  - run the Linux process experiment\n"
     "bench  - run the scheduler benchmark\n"
     "gui [port]  - start the HTTP API for the GUI\n"
     "exit  - leave the shell\n"

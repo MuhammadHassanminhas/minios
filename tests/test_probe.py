@@ -10,7 +10,7 @@ from unittest import mock
 
 from minios import errors, probe
 
-HEADER = "run,pid,kind,nice,voluntary_ctxt,nonvoluntary_ctxt,utime_s,stime_s,wall_s"
+HEADER = "run,pid,kind,nice,voluntary_ctxt,nonvoluntary_ctxt,utime_s,stime_s,wall_s,policy,cpus"
 
 
 def can_probe():
@@ -87,6 +87,9 @@ class ProbeRunTest(unittest.TestCase):
         self.assertEqual(len(pinned), 6)
         for row in self.rows[:6]:
             self.assertIn(f"{row['pid']}: Cpus_allowed_list: 0", self.system)
+
+    def test_default_policy_and_pinning_read_back_from_proc(self):
+        self.assertEqual({(row["policy"], row["cpus"]) for row in self.rows}, {("normal", "0")})
 
     def test_only_the_two_result_files_remain(self):
         self.assertEqual(self.left, ["probe.csv", "system.txt"])

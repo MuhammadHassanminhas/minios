@@ -18,7 +18,10 @@ NICES = (0, 5, 10)
 KINDS = ("cpu", "io")
 CORE = "0"
 TOOLS = ("taskset", "nice", "ps", "pstree", "uname")
-HEADER = "run,pid,kind,nice,voluntary_ctxt,nonvoluntary_ctxt,utime_s,stime_s,wall_s".split(",")
+HEADER = "run,pid,kind,nice,voluntary_ctxt,nonvoluntary_ctxt,utime_s,stime_s,wall_s,policy,cpus".split(",")
+POLICIES = {"normal": "SCHED_OTHER", "batch": "SCHED_BATCH", "rr": "SCHED_RR"}
+POLICY_IN_STAT = {0: "normal", 1: "fifo", 2: "rr", 3: "batch", 5: "idle"}
+CORES = ("1", "all")
 DEFAULT_OUT = Path("results")
 
 
@@ -38,7 +41,19 @@ def io_work():
             time.sleep(IO_PAUSE_S)
 
 
-def child_main(kind):
+def set_policy(policy):
+    if policy == "normal":
+        return
+    number = getattr(os, POLICIES[policy])
+    os.sched_setscheduler(0, number, os.sched_param(os.sched_get_priority_min(number)))
+
+
+def child_main(kind, policy="normal"):
+    try:
+        set_policy(policy)
+    except PermissionError as problem:
+        print(f"denied {problem.strerror}", flush=True)
+        return
     print("ready", flush=True)
     sys.stdin.readline()
     cpu_work() if kind == "cpu" else io_work()
@@ -49,15 +64,25 @@ def check_platform():
         raise errors.MiniOSError(errors.E11, "probe needs Linux (/proc, taskset)")
 
 
-def start_child(kind, nice, folder):
-    command = ["taskset", "-c", CORE, "nice", "-n", str(nice), sys.executable, "-m", "minios.probe", "--child", kind]
+def child_command(kind, nice, policy, cores):
+    pin = ["taskset", "-c", CORE] if cores == "1" else []
+    python = [sys.executable, "-m", "minios.probe", "--child", kind, "--policy", policy]
+    return pin + ["nice", "-n", str(nice)] + python
+
+
+def start_child(kind, nice, folder, policy="normal", cores="1"):
+    command = child_command(kind, nice, policy, cores)
     environment = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1]))
     child = subprocess.Popen(
         command, cwd=folder, env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
     )
-    if child.stdout.readline().strip() != "ready":
+    answer = child.stdout.readline().strip()
+    if answer != "ready":
         child.kill()
         child.wait()
+        if answer.startswith("denied"):
+            reason = answer.partition(" ")[2]
+            raise errors.MiniOSError(errors.E11, f"probe --policy {policy} needs permission (sched_setscheduler: {reason})")
         raise errors.MiniOSError(errors.E11, f"probe child ({kind}, nice {nice}) did not start")
     return child
 
@@ -73,11 +98,17 @@ def read_stat(pid):
     return int(fields[11]) / ticks, int(fields[12]) / ticks, int(fields[16])
 
 
+def read_policy(pid):
+    fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+    return POLICY_IN_STAT.get(int(fields[38]), fields[38])
+
+
 def measure(run, kind, pid, wall):
     status = read_status(pid)
     utime, stime, nice = read_stat(pid)
     switches = [status["voluntary_ctxt_switches"], status["nonvoluntary_ctxt_switches"]]
-    return [run, pid, kind, nice, *switches, f"{utime:.2f}", f"{stime:.2f}", f"{wall:.3f}"]
+    times = [f"{utime:.2f}", f"{stime:.2f}", f"{wall:.3f}"]
+    return [run, pid, kind, nice, *switches, *times, read_policy(pid), status["Cpus_allowed_list"]]
 
 
 def _output(command):
@@ -116,13 +147,13 @@ def stop_children(children):
         child.stdout.close()
 
 
-def run_once(run, folder, take_snapshot):
+def run_once(run, folder, take_snapshot, policy="normal", cores="1"):
     # Lecture 7 (ch. 6): CPU-bound and I/O-bound processes competing for one core at different nice values
     children, text = {}, None
     try:
         for kind in KINDS:
             for nice in NICES:
-                child = start_child(kind, nice, folder)
+                child = start_child(kind, nice, folder, policy, cores)
                 children[child.pid] = (child, kind, 0.0)
         if take_snapshot:
             text = snapshot(list(children))
@@ -135,14 +166,23 @@ def run_once(run, folder, take_snapshot):
         stop_children(children)
 
 
-def run_probe(runs, out):
+def check_options(policy, cores):
+    if policy not in POLICIES:
+        raise errors.MiniOSError(errors.E09, f"unknown policy '{policy}' ({' '.join(POLICIES)})")
+    if cores not in CORES:
+        raise errors.MiniOSError(errors.E03, f"cores must be 1 or all, got '{cores}'")
+
+
+def run_probe(runs, out, policy="normal", cores="1"):
+    # Lecture 7 (ch. 6): repeat the experiment, keep every child's row and one system snapshot
+    check_options(policy, cores)
     check_platform()
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     rows, system = [], ""
     for run in range(1, runs + 1):
         with tempfile.TemporaryDirectory(dir=out) as folder:
-            new_rows, text = run_once(run, folder, run == 1)
+            new_rows, text = run_once(run, folder, run == 1, policy, cores)
         rows += sorted(new_rows, key=lambda row: (row[2], row[3]))
         system = text or system
     with (out / "probe.csv").open("w", encoding="utf-8", newline="") as handle:
@@ -171,15 +211,17 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="python3 -m minios.probe")
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--policy", default="normal")
+    parser.add_argument("--cores", default="1")
     parser.add_argument("--child", choices=KINDS, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.child:
-        child_main(args.child)
+        child_main(args.child, args.policy)
         return 0
     try:
         if args.runs < 1:
             raise errors.MiniOSError(errors.E03, f"runs must be an integer >= 1, got {args.runs}")
-        rows = run_probe(args.runs, args.out)
+        rows = run_probe(args.runs, args.out, args.policy, args.cores)
     except errors.MiniOSError as problem:
         print(f"ERR {problem.code}: {problem.message}")
         return 1

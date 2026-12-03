@@ -20,7 +20,7 @@ python3 -m unittest                     # all tests (also run by GitHub Actions 
 python3 -m minios.bench [--out PATH]    # write results/bench.csv
 python3 -m minios.bench --extras        # write results/extras.csv (Jain's index, Little's law) and results/starvation.csv
 python3 analysis.py [--bench PATH] [--out DIR]   # results/summary.csv, results/plots/*.png and results/extras_summary.csv
-python3 -m minios.probe [--runs 5] [--out DIR]   # Linux experiment, writes results/probe.csv and system.txt
+python3 -m minios.probe [--runs 5] [--out DIR] [--policy normal|batch|rr] [--cores 1|all]   # Linux experiment, writes results/probe.csv and system.txt
 ```
 
 In `--script` mode errors do not stop the script and the exit code is 0. `exit` or end of input leaves the shell.
@@ -59,7 +59,7 @@ Type `help` in the shell for the same list. Process ids in `bankers`/`request` s
 | `tlb <pid> <logical...>` | per address `HIT`/`MISS` + translation through a fresh 4-entry LRU TLB, then `TLB: hits= misses= ratio= EAT= ns` (EAT = h·110 + (1−h)·210) |
 | `pagerep <fifo\|lru\|opt\|all> <frames> <ref...>` | `FIFO faults=<n>` per algorithm (`all` = FIFO, LRU, OPT); OPT tie evicts the lowest page |
 | `advise <file>` | rank 9 scheduling configurations for a workload and recommend one |
-| `probe` | run the Linux process experiment (5 runs) |
+| `probe [--policy normal\|batch\|rr] [--cores 1\|all]` | run the Linux process experiment (5 runs); `--policy` sets SCHED_BATCH or SCHED_RR in each child (`rr` needs root or an RT limit, else `ERR E11`), `--cores all` drops the `taskset -c 0` pinning; the `policy` and `cpus` columns are read back from `/proc` |
 | `bench` | run the scheduler benchmark and write `results/bench.csv` |
 | `gui [port]` | start the HTTP API on 127.0.0.1 (default port 8765, `0` = any free port) in the background, print `GUI <url>` and open the browser; under `--script` no browser opens |
 | `exit` | leave the shell |
@@ -162,6 +162,7 @@ Git history shows the author of every commit.
 - The scheduler is a tick simulator: context switches are counted but cost no time.
 - The race demo calls an empty function between reading and writing the counter. Plain `counter += 1` lost no
   updates on CPython 3.10–3.14 in our measurements, because the interpreter switches threads only at certain points.
-- `probe` works only on Linux; its numbers depend on the machine and load at the time of the run.
+- `probe` works only on Linux; its numbers depend on the machine and load at the time of the run. `--policy rr`
+  needs root (or `ulimit -r` > 0); without it the probe stops with `ERR E11` before any workload runs and writes no files.
 - Not implemented yet: `detect`.
 - `gui` serves only the JSON API (`/api/...`) so far; the browser page itself comes later.
