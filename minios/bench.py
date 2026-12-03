@@ -4,6 +4,7 @@ import random
 from dataclasses import dataclass
 from pathlib import Path
 
+from minios.pcb import ProcessTable
 from minios.scheduler import simulate
 
 PROCESS_COUNT = 50
@@ -18,6 +19,15 @@ RUNS = (("fcfs", None), ("sjf", None), ("srtf", None), ("priority", None)) + tup
 HEADER = "workload,seed,algo,quantum,avg_wt,avg_tat,avg_rt,cpu_util,throughput,switches".split(",")
 FLOAT_FIELDS = ("avg_wt", "avg_tat", "avg_rt", "cpu_util", "throughput")
 DEFAULT_OUT = Path("results") / "bench.csv"
+EXTRAS_HEADER = "workload,seed,algo,quantum,jain_wt,max_wt,l_measured,lambda,w,lambda_w".split(",")
+STARVATION_HEADER = "variant,max_wt,max_wt_name,avg_wt,jain_wt".split(",")
+STARVE_CSV = Path("workloads") / "starve.csv"
+STARVATION_RUNS = (
+    ("priority", {}),
+    ("priority --aging", {"aging": True}),
+    ("priority --preempt", {"preempt": True}),
+    ("priority --preempt --aging", {"preempt": True, "aging": True}),
+)
 
 
 @dataclass(frozen=True)
@@ -61,20 +71,74 @@ def run_bench():
     return rows
 
 
-def write_csv(rows, path):
+def jain_index(values):
+    squares = sum(value * value for value in values)
+    if squares == 0:
+        return 1.0
+    return sum(values) ** 2 / (len(values) * squares)
+
+
+def jobs_in_system(result):
+    present = [len(tick.ready) + (tick.running is not None) for tick in result.trace]
+    return sum(present) / len(present)
+
+
+def extras_row(workload, seed, result):
+    waits = [row.wt for row in result.rows]
+    rate = len(result.rows) / len(result.trace)
+    numbers = [jain_index(waits), jobs_in_system(result), rate, result.avg_tat, rate * result.avg_tat]
+    text = [f"{value:.4f}" for value in numbers]
+    quantum = "" if result.quantum is None else result.quantum
+    return [workload, seed, result.algo, quantum, text[0], result.max_wt, *text[1:]]
+
+
+def run_extras():
+    rows = []
+    for workload in SHORT_SHARE:
+        for seed in SEEDS:
+            procs = generate(workload, seed)
+            rows += [extras_row(workload, seed, simulate(procs, algo, q)) for algo, q in RUNS]
+    return rows
+
+
+def starvation_rows(path=STARVE_CSV):
+    table = ProcessTable()
+    procs = table.load_csv(path)
+    rows = []
+    for label, options in STARVATION_RUNS:
+        result = simulate(procs, "priority", **options)
+        worst = max(result.rows, key=lambda row: row.wt)
+        jain = jain_index([row.wt for row in result.rows])
+        rows.append([label, result.max_wt, worst.name, f"{result.avg_wt:.4f}", f"{jain:.4f}"])
+    return rows
+
+
+def write_csv(rows, path, header=HEADER):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle, lineterminator="\n")
-        writer.writerow(HEADER)
+        writer.writerow(header)
         writer.writerows(rows)
     return path
+
+
+def run_extras_to(folder):
+    rows = run_extras()
+    write_csv(rows, Path(folder) / "extras.csv", EXTRAS_HEADER)
+    return rows
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python3 -m minios.bench")
     parser.add_argument("--out", default=DEFAULT_OUT, help="CSV file to write")
+    parser.add_argument("--extras", action="store_true", help="write extras.csv and starvation.csv beside it")
     args = parser.parse_args(argv)
+    if args.extras:
+        folder = Path(args.out).parent
+        print(f"wrote {len(run_extras_to(folder))} rows to {folder / 'extras.csv'}")
+        print(f"wrote {len(STARVATION_RUNS)} rows to {write_csv(starvation_rows(), folder / 'starvation.csv', STARVATION_HEADER)}")
+        return
     rows = run_bench()
     path = write_csv(rows, args.out)
     print(f"wrote {len(rows)} rows to {path}")

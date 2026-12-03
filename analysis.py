@@ -20,6 +20,7 @@ COLORS = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac")
 MARKERS = ("o", "s", "^", "D", "v")
 QUANTA = (1, 2, 4, 8, 16)
 RESULTS = Path(__file__).resolve().parent / "results"
+EXTRAS_COLUMNS = KEYS + ["mean_jain_wt", "mean_max_wt", "max_little_gap", "n"]
 
 
 def load_bench(path):
@@ -121,10 +122,25 @@ def save_plots(summary, folder):
         plt.close(figure)
 
 
+def summarise_extras(extras):
+    rows = []
+    for key, group in extras.groupby(KEYS, sort=False):
+        gap = (group["l_measured"] - group["lambda_w"]).abs().max()
+        rows.append([*key, group["jain_wt"].mean(), group["max_wt"].mean(), gap, len(group)])
+    return pd.DataFrame(rows, columns=EXTRAS_COLUMNS)
+
+
+def write_extras(source, target):
+    extras = summarise_extras(load_bench(source))
+    write_summary(extras, target)
+    print(f"wrote {len(extras)} rows to {target}")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Summarise and plot results/bench.csv")
     parser.add_argument("--bench", type=Path, default=RESULTS / "bench.csv")
     parser.add_argument("--out", type=Path, default=RESULTS)
+    parser.add_argument("--extras", type=Path, default=RESULTS / "extras.csv")
     args = parser.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
     summary = summarise(load_bench(args.bench))
@@ -132,6 +148,8 @@ def main(argv=None):
     save_plots(summary, args.out / "plots")
     print(f"wrote {len(summary)} rows to {args.out / 'summary.csv'}")
     print(f"wrote {len(PLOTS)} plots to {args.out / 'plots'}")
+    if args.extras.exists():
+        write_extras(args.extras, args.out / "extras_summary.csv")
 
 
 if __name__ == "__main__":

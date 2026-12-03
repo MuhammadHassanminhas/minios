@@ -18,7 +18,8 @@ python3 -m minios --script demo.txt     # run commands from a file; each line is
 python3 -m minios --seed 7              # accepted and stored (default 0); no command uses it yet, bench uses seeds 1-10
 python3 -m unittest                     # all tests (also run by GitHub Actions on Python 3.10)
 python3 -m minios.bench [--out PATH]    # write results/bench.csv
-python3 analysis.py [--bench PATH] [--out DIR]   # results/summary.csv and results/plots/*.png
+python3 -m minios.bench --extras        # write results/extras.csv (Jain's index, Little's law) and results/starvation.csv
+python3 analysis.py [--bench PATH] [--out DIR]   # results/summary.csv, results/plots/*.png and results/extras_summary.csv
 python3 -m minios.probe [--runs 5] [--out DIR]   # Linux experiment, writes results/probe.csv and system.txt
 ```
 
@@ -144,7 +145,7 @@ minios/      __main__.py shell.py pcb.py scheduler.py sync_lab.py banker.py memo
 analysis.py  summary table and plots from results/bench.csv
 tests/       unittest suite (runs under pytest too)
 workloads/   sample.csv, starve.csv, bankers.txt, bad_*.csv (malformed inputs for tests)
-results/     bench.csv, summary.csv, probe.csv, system.txt, plots/*.png
+results/     bench.csv, summary.csv, extras.csv, extras_summary.csv, starvation.csv, probe.csv, system.txt, plots/*.png
 ```
 
 ## Task split

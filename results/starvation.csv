@@ -1,0 +1,5 @@
+variant,max_wt,max_wt_name,avg_wt,jain_wt
+priority,79,LONG,1.9268,0.0244
+priority --aging,45,LONG,5.2439,0.3027
+priority --preempt,79,LONG,1.9268,0.0244
+priority --preempt --aging,45,LONG,5.2439,0.3027
