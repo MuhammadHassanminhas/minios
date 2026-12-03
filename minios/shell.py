@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from . import banker, bench, memory, probe, sync_lab
+from . import advisor, banker, bench, memory, probe, sync_lab
 from .errors import E01, E02, E03, E04, E06, E09, E99, MiniOSError
 from .pcb import ProcessTable, State, format_table, parse_int, parse_name
 from .scheduler import format_schedule, simulate
@@ -111,6 +111,7 @@ class Shell:
         self.register(
             "translate", "translate <pid> <logical>", "turn a logical address into a physical one", self.cmd_translate
         )
+        self.register("advise", "advise <file>", "recommend a scheduling policy for a CSV", self.cmd_advise)
         self.register("probe", "probe", "run the Linux process experiment", self.cmd_probe)
         self.register("bench", "bench", "run the scheduler benchmark", self.cmd_bench)
         self.register("exit", "exit", "leave the shell", self.cmd_exit)
@@ -275,6 +276,12 @@ class Shell:
         expect_args(args, 2, "translate <pid> <logical>")
         pid, logical = parse_int("pid", args[0], 0), parse_int("logical address", args[1], 0)
         return memory.format_translation(self.paging.translate(pid, logical))
+
+    def cmd_advise(self, args):
+        expect_args(args, 1, "advise <file>")
+        procs = advisor.load_workload(args[0])
+        check_length(procs)
+        return advisor.format_advice(advisor.advise(procs))
 
     def cmd_probe(self, args):
         expect_args(args, 0, "probe")

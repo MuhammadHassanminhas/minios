@@ -25,6 +25,7 @@ HELP_BLOCK = (
     "pagesize <bytes>  - set the page size\n"
     "pagetable <pid> <f0> <f1> ...  - set a process's page table\n"
     "translate <pid> <logical>  - turn a logical address into a physical one\n"
+    "advise <file>  - recommend a scheduling policy for a CSV\n"
     "probe  - run the Linux process experiment\n"
     "bench  - run the scheduler benchmark\n"
     "exit  - leave the shell\n"
