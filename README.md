@@ -51,6 +51,7 @@ Type `help` in the shell for the same list. Process ids in `bankers`/`request` s
 | `pagesize <bytes>` | set the page size |
 | `pagetable <pid> <f0> <f1> ...` | set a process's page table (frame per page) |
 | `translate <pid> <logical>` | `PAGE= OFFSET= FRAME= PHYSICAL=` or `INVALID: page beyond page table` |
+| `tlb <pid> <logical...>` | per address `HIT`/`MISS` + translation through a fresh 4-entry LRU TLB, then `TLB: hits= misses= ratio= EAT= ns` (EAT = h·110 + (1−h)·210) |
 | `pagerep <fifo\|lru\|opt\|all> <frames> <ref...>` | `FIFO faults=<n>` per algorithm (`all` = FIFO, LRU, OPT); OPT tie evicts the lowest page |
 | `advise <file>` | rank 9 scheduling configurations for a workload and recommend one |
 | `probe` | run the Linux process experiment (5 runs) |

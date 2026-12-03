@@ -26,6 +26,7 @@ REQUEST_USAGE = "request <pid> <r1> <r2> ..."
 MEM_USAGE = "mem [init <size>]"
 PAGETABLE_USAGE = "pagetable <pid> <f0> <f1> ..."
 PAGEREP_USAGE = "pagerep <fifo|lru|opt|all> <frames> <ref...>"
+TLB_USAGE = "tlb <pid> <logical...>"
 SYNC_USAGE = "sync <problem> [threads] [seconds]"
 SYNC_PROBLEMS = ("race", "bounded-buffer", "philosophers", "readers-writers")
 SYNC_DEFAULT_THREADS = {"bounded-buffer": 4, "philosophers": 5, "readers-writers": 6}
@@ -151,6 +152,7 @@ class Shell:
         self.register(
             "translate", "translate <pid> <logical>", "turn a logical address into a physical one", self.cmd_translate
         )
+        self.register("tlb", TLB_USAGE, "translate addresses through a 4-entry LRU TLB", self.cmd_tlb)
         self.register("pagerep", PAGEREP_USAGE, "count page faults for a reference string", self.cmd_pagerep)
         self.register("advise", "advise <file>", "recommend a scheduling policy for a CSV", self.cmd_advise)
         self.register("probe", "probe", "run the Linux process experiment", self.cmd_probe)
@@ -327,6 +329,13 @@ class Shell:
         expect_args(args, 2, "translate <pid> <logical>")
         pid, logical = parse_int("pid", args[0], 0), parse_int("logical address", args[1], 0)
         return memory.format_translation(self.paging.translate(pid, logical))
+
+    def cmd_tlb(self, args):
+        if len(args) < 2:
+            raise MiniOSError(E02, f"usage: {TLB_USAGE}")
+        pid = parse_int("pid", args[0], 0)
+        addresses = [parse_int("logical address", word, 0) for word in args[1:]]
+        return memory.format_tlb(self.paging.tlb(pid, addresses))
 
     def cmd_pagerep(self, args):
         if len(args) < 3:

@@ -166,13 +166,19 @@ class Paging:
             raise MiniOSError(E03, "page table needs at least one frame")
         self.tables[pid] = [check_int("frame", frame, 0) for frame in frames]
 
-    def translate(self, pid, logical):
+    def table_for(self, pid):
         if self.page_size is None:
             raise MiniOSError(E06, "page size not set (use pagesize <bytes>)")
         table = self.tables.get(pid)
         if table is None:
             raise MiniOSError(E06, f"no page table for pid {pid} (use pagetable <pid> <f0 f1 ...>)")
-        return translate(self.page_size, table, logical)
+        return table
+
+    def translate(self, pid, logical):
+        return translate(self.page_size, self.table_for(pid), logical)
+
+    def tlb(self, pid, addresses):
+        return tlb_run(self.page_size, self.table_for(pid), addresses)
 
 
 PAGEREP_ALGORITHMS = ("fifo", "lru", "opt")
@@ -254,3 +260,59 @@ def pagerep(algo, frames, refs):
 
 def format_pagerep(results):
     return "\n".join(f"{result.algo.upper()} faults={result.faults}" for result in results)
+
+
+TLB_ENTRIES = 4
+TLB_NS = 10
+MEMORY_NS = 100
+
+
+@dataclass(frozen=True)
+class TLBLookup:
+    hit: bool
+    translation: Translation
+
+
+@dataclass(frozen=True)
+class TLBReport:
+    lookups: list
+    hits: int
+    misses: int
+    hit_ratio: float
+    eat_ns: float
+
+
+def tlb_lookup(cache, translation):
+    page = translation.page
+    hit = translation.valid and page in cache
+    if hit:
+        cache.remove(page)
+    elif translation.valid and len(cache) == TLB_ENTRIES:
+        cache.pop(0)
+    if translation.valid:
+        cache.append(page)
+    return TLBLookup(hit, translation)
+
+
+def tlb_run(page_size, table, addresses):
+    if not addresses:
+        raise MiniOSError(E03, "tlb needs at least one logical address")
+    translations = [translate(page_size, table, logical) for logical in addresses]
+    cache = []
+    lookups = [tlb_lookup(cache, translation) for translation in translations]
+    hits = sum(1 for lookup in lookups if lookup.hit)
+    misses = len(lookups) - hits
+    hit_cost = TLB_NS + MEMORY_NS
+    miss_cost = TLB_NS + 2 * MEMORY_NS
+    eat = (hits * hit_cost + misses * miss_cost) / len(lookups)
+    return TLBReport(lookups, hits, misses, hits / len(lookups), eat)
+
+
+def format_tlb(report):
+    lines = [
+        ("HIT " if lookup.hit else "MISS ") + format_translation(lookup.translation) for lookup in report.lookups
+    ]
+    lines.append(
+        f"TLB: hits={report.hits} misses={report.misses} ratio={report.hit_ratio:.2f} EAT={report.eat_ns:.2f} ns"
+    )
+    return "\n".join(lines)
