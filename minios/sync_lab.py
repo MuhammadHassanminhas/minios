@@ -12,6 +12,8 @@ ITEMS_PER_PRODUCER = 5
 MEALS = 3
 EAT_SECONDS = 0.002
 STEP_SECONDS = 0.001
+POLL_SECONDS = 0.01
+STOP_SECONDS = 2
 
 
 @dataclass(frozen=True)
@@ -41,6 +43,12 @@ class BufferResult:
 @dataclass(frozen=True)
 class PhilosophersResult:
     meals: list
+    events: list
+
+
+@dataclass(frozen=True)
+class DeadlockResult:
+    cycle: list
     events: list
 
 
@@ -241,3 +249,82 @@ def format_philosophers(result):
     meals = " ".join(f"P{number}={count}" for number, count in enumerate(result.meals))
     ate = sum(1 for count in result.meals if count > 0)
     return f"MEALS: {meals}\nALL_ATE: {ate} of {len(result.meals)}"
+
+
+class Table:
+    def __init__(self, count):
+        self.forks = [threading.Lock() for _ in range(count)]
+        self.holder = {}
+        self.waiting = {}
+        self.barrier = threading.Barrier(count)
+        self.stop = threading.Event()
+
+
+# Lecture 10 (ch. 7): hold-and-wait in a circle — every philosopher holds the left fork and waits for the right
+def dine_deadlock(table, number, log):
+    who = f"phil-{number}"
+    left, right = number, (number + 1) % len(table.forks)
+    table.forks[left].acquire()
+    table.holder[left] = number
+    log.add(who, "PICKUP", f"fork={left}")
+    try:
+        table.barrier.wait()
+        table.waiting[number] = right
+        log.add(who, "WAIT", f"fork={right}")
+        while not table.stop.is_set():
+            if table.forks[right].acquire(timeout=POLL_SECONDS):
+                table.forks[right].release()
+                break
+    except threading.BrokenBarrierError:
+        log.add(who, "PUTDOWN", f"fork={left}")
+    finally:
+        table.holder.pop(left, None)
+        table.forks[left].release()
+
+
+def wait_for_cycle(holder, waiting):
+    edges = {pid: holder.get(fork) for pid, fork in waiting.items() if holder.get(fork) is not None}
+    for start in sorted(edges):
+        path = [start]
+        while edges.get(path[-1]) is not None and edges[path[-1]] not in path:
+            path.append(edges[path[-1]])
+        if edges.get(path[-1]) == start:
+            return path
+    return []
+
+
+def watch(workers, seconds, log, emit):
+    seen = []
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline and any(worker.is_alive() for worker in workers):
+        seen.extend(drain(log, emit, 0.02))
+    return seen
+
+
+# Lecture 11 (ch. 7): a watchdog detects the deadlock from the wait-for graph, then recovers by stopping every thread
+def philosophers_deadlock(count=5, seconds=3, emit=None):
+    log = EventLog()
+    table = Table(count)
+    workers = [
+        threading.Thread(target=dine_deadlock, args=(table, number, log), name=f"phil-{number}", daemon=True)
+        for number in range(count)
+    ]
+    for worker in workers:
+        worker.start()
+    events = watch(workers, seconds, log, emit)
+    cycle = wait_for_cycle(dict(table.holder), dict(table.waiting))
+    table.stop.set()
+    table.barrier.abort()
+    stop_by = time.monotonic() + STOP_SECONDS
+    for worker in workers:
+        worker.join(max(0, stop_by - time.monotonic()))
+    events.extend(drain(log, emit, 0))
+    if any(worker.is_alive() for worker in workers):
+        raise MiniOSError(E12, f"philosophers did not stop within {STOP_SECONDS} s")
+    if not cycle:
+        raise MiniOSError(E12, f"philosophers did not deadlock within {seconds} s")
+    return DeadlockResult(cycle, events)
+
+
+def format_deadlock(result):
+    return "DEADLOCK: " + " -> ".join(f"P{pid}" for pid in result.cycle + result.cycle[:1])

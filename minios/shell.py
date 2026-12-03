@@ -82,6 +82,14 @@ def parse_bounded(label, text, low, high):
     return int(text)
 
 
+def split_sync_flags(args):
+    words = list(args)
+    deadlock = words[:1] == ["philosophers"] and "--deadlock" in words
+    if deadlock:
+        words.remove("--deadlock")
+    return words, deadlock
+
+
 def parse_sync_numbers(extra, default_threads):
     threads = parse_bounded("threads", extra[0], 2, MAX_SYNC_THREADS) if extra else default_threads
     seconds = parse_bounded("seconds", extra[1], 1, MAX_SYNC_SECONDS) if len(extra) > 1 else 3
@@ -239,11 +247,15 @@ class Shell:
 
     # Lecture 8 (ch. 5): sync lab — run a real threaded demo, live log printed by the main thread
     def cmd_sync(self, args):
-        if not 1 <= len(args) <= 3:
+        words, deadlock = split_sync_flags(args)
+        if not 1 <= len(words) <= 3:
             raise MiniOSError(E02, f"usage: {SYNC_USAGE}")
-        problem, extra = args[0], args[1:]
+        problem, extra = words[0], words[1:]
         if problem not in SYNC_PROBLEMS:
             raise MiniOSError(E09, f"unknown problem '{problem}' ({' '.join(SYNC_PROBLEMS)})")
+        flag = next((word for word in extra if word.startswith("--")), None)
+        if flag is not None:
+            raise MiniOSError(E03, f"unknown flag '{flag}'")
         if problem == "race":
             if extra:
                 raise MiniOSError(E02, "usage: sync race")
@@ -253,6 +265,8 @@ class Shell:
         emit = self.emit if self.emit is not None else lines.append
         if problem == "bounded-buffer":
             lines.append(sync_lab.format_buffer(sync_lab.bounded_buffer(threads, seconds, emit)))
+        elif deadlock:
+            lines.append(sync_lab.format_deadlock(sync_lab.philosophers_deadlock(threads, seconds, emit)))
         else:
             lines.append(sync_lab.format_philosophers(sync_lab.philosophers(threads, seconds, emit)))
         return "\n".join(lines)

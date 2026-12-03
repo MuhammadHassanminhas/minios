@@ -40,6 +40,7 @@ Type `help` in the shell for the same list. Process ids in `bankers`/`request` s
 | `sync race` | two threads add 1,000,000 each, without and then with a lock |
 | `sync bounded-buffer [threads] [seconds]` | producers/consumers, buffer of 5, mutex + two semaphores, live log |
 | `sync philosophers [n] [seconds]` | dining philosophers that cannot deadlock, live log |
+| `sync philosophers [n] [seconds] --deadlock` | every philosopher holds the left fork and waits for the right; after `seconds` a watchdog prints the wait-for cycle `DEADLOCK: P0 -> P1 -> ... -> P0` and stops all threads |
 | `bankers <file>` | load available/allocation/max, print the Need matrix and `SAFE: <...>` or `UNSAFE` |
 | `request <pid> <r1> <r2> ...` | resource-request algorithm: `GRANTED` or `DENIED (...)` |
 | `mem init <size>` | create contiguous memory of `<size>` KB |
@@ -154,6 +155,6 @@ Git history shows the author of every commit.
 - The race demo calls an empty function between reading and writing the counter. Plain `counter += 1` lost no
   updates on CPython 3.10–3.14 in our measurements, because the interpreter switches threads only at certain points.
 - `probe` works only on Linux; its numbers depend on the machine and load at the time of the run.
-- Not implemented yet: `ps --tree`/`fork`/`log`, `sync readers-writers`, `sync philosophers --deadlock`, `detect`,
+- Not implemented yet: `ps --tree`/`fork`/`log`, `sync readers-writers`, `detect`,
   TLB, `pagerep`, aging/MLFQ.
 - `gui` serves only the JSON API (`/api/...`) so far; the browser page itself comes later.
