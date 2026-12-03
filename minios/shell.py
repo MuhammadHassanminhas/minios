@@ -18,7 +18,7 @@ except ImportError:
     pass
 
 PROMPT = "minios> "
-ALGORITHMS = ("fcfs", "sjf", "srtf", "rr", "priority")
+ALGORITHMS = ("fcfs", "sjf", "srtf", "rr", "priority", "mlfq")
 MAX_SCHED_TICKS = 200000
 PROBE_RUNS = 5
 SCHED_USAGE = "sched <algo> [quantum] [--preempt] [--aging]"

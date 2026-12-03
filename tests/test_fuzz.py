@@ -15,7 +15,7 @@ WORDS = {
     "spawn": [["A", "N", "N", "N"], ["A", "N", "N"], ["", "N", "N", "N"]],
     "kill": [["N"], []],
     "reset": [[], ["N"]],
-    "sched": [["fcfs"], ["sjf"], ["srtf"], ["priority"], ["rr", "N"], ["rr"], ["lifo"], ["fcfs", "N"]],
+    "sched": [["fcfs"], ["sjf"], ["srtf"], ["priority"], ["mlfq"], ["priority", "--preempt", "--aging"], ["rr", "N"], ["rr"], ["lifo"], ["fcfs", "N"]],
     "sync": [["bounded-buffer", "N"], ["philosophers", "N"], ["race", "N"], ["readers"], []],
     "bankers": [["F"], []],
     "request": [["N", "N", "N", "N"], ["N", "N"], ["N"]],

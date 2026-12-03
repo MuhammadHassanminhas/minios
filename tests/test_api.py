@@ -125,6 +125,9 @@ class ScheduleApiTest(ApiCase):
             self.assertEqual(data["text"], self.server.shell.execute(line), line)
         self.assertEqual(self.error("/api/sched", {"algo": "priority", "preempt": "yes"})[:2], (400, "E03"))
 
+    def test_mlfq_matches_the_repl(self):
+        self.assertEqual(self.ok("/api/sched", {"algo": "mlfq"})["text"], self.server.shell.execute("sched mlfq"))
+
     def test_empty_table_and_tick_limit(self):
         self.ok("/api/reset", {})
         self.assertEqual(self.error("/api/sched", {"algo": "fcfs"})[:2], (400, "E06"))

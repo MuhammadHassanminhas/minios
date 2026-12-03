@@ -36,7 +36,7 @@ Type `help` in the shell for the same list. Process ids in `bankers`/`request` s
 | `spawn <name> <arrival> <burst> <priority>` | add one process (pid = highest pid + 1) |
 | `kill <pid>` | mark a process TERMINATED |
 | `reset` | clear processes, Banker's data, memory and page tables |
-| `sched <fcfs\|sjf\|srtf\|priority\|rr> [quantum]` | simulate CPU scheduling; `rr` needs a quantum |
+| `sched <fcfs\|sjf\|srtf\|priority\|rr\|mlfq> [quantum]` | simulate CPU scheduling; `rr` needs a quantum; `mlfq` = Q0 quantum 4, Q1 quantum 8, Q2 FCFS, new jobs enter Q0, a full quantum demotes, a higher queue pre-empts |
 | `sched priority [--preempt] [--aging]` | `--preempt`: a ready job with a strictly lower priority number pre-empts; `--aging`: every 5 ticks spent ready lowers the priority number by 1 (min 0) |
 | `sync race` | two threads add 1,000,000 each, without and then with a lock |
 | `sync bounded-buffer [threads] [seconds]` | producers/consumers, buffer of 5, mutex + two semaphores, live log |

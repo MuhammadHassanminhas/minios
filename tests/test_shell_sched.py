@@ -60,8 +60,8 @@ class SchedCommandTest(unittest.TestCase):
             ("sched rr -2", "ERR E03: quantum must be an integer >= 1, got '-2'"),
             ("sched rr two", "ERR E03: quantum must be an integer >= 1, got 'two'"),
             ("sched fcfs 3", "ERR E03: algorithm 'fcfs' takes no quantum, got '3'"),
-            ("sched lifo", "ERR E09: unknown algorithm 'lifo' (fcfs sjf srtf rr priority)"),
-            ("sched FCFS", "ERR E09: unknown algorithm 'FCFS' (fcfs sjf srtf rr priority)"),
+            ("sched lifo", "ERR E09: unknown algorithm 'lifo' (fcfs sjf srtf rr priority mlfq)"),
+            ("sched FCFS", "ERR E09: unknown algorithm 'FCFS' (fcfs sjf srtf rr priority mlfq)"),
         ):
             self.assertEqual(shell.execute(line), want, line)
 

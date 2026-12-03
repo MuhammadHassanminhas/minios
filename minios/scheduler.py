@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 AGING_TICKS = 5
+MLFQ_QUANTA = (4, 8, None)
 
 
 @dataclass(frozen=True)
@@ -157,6 +158,51 @@ def run_ticks(procs, algo, quantum=None, preempt=False, aging=False):
     return trace
 
 
+def _mlfq_take_off(running, queues, level, used):
+    current = level[running.pid]
+    quantum = MLFQ_QUANTA[current]
+    if quantum is not None and used[running.pid] == quantum:
+        level[running.pid], used[running.pid] = current + 1, 0
+        queues[current + 1].append(running)
+        return f"quantum expired: demote to Q{current + 1}"
+    if any(queues[:current]):
+        queues[current].insert(0, running)
+        return "preempt: higher queue"
+    return None
+
+
+def run_mlfq(procs):
+    # Lecture 7 (ch. 6): multilevel feedback queue — Q0 q=4, Q1 q=8, Q2 FCFS, demotion and pre-emption
+    pending = sorted(procs, key=_arrival_order)
+    remaining = {proc.pid: proc.burst for proc in procs}
+    level = {proc.pid: 0 for proc in procs}
+    used = {proc.pid: 0 for proc in procs}
+    queues, trace, running, t = [[] for _ in MLFQ_QUANTA], [], None, 0
+    while pending or any(queues) or running:
+        events, reason = [], "running" if running else "idle"
+        while pending and pending[0].arrival == t:
+            queues[0].append(pending.pop(0))
+            events.append(_event(queues[0][-1], "NEW", "READY"))
+        moved = _mlfq_take_off(running, queues, level, used) if running else None
+        if moved:
+            events.append(_event(running, "RUNNING", "READY"))
+            running = None
+        if running is None and any(queues):
+            index = next(i for i, queue in enumerate(queues) if queue)
+            running = queues[index].pop(0)
+            events.append(_event(running, "READY", "RUNNING"))
+            reason = moved or f"dispatch: queue {index}"
+        trace.append(TraceTick(t, running.pid if running else None, [p.pid for q in queues for p in q], events, reason))
+        if running:
+            remaining[running.pid] -= 1
+            used[running.pid] += 1
+            if remaining[running.pid] == 0:
+                events.append(_event(running, "RUNNING", "TERMINATED"))
+                running = None
+        t += 1
+    return trace
+
+
 def build_gantt(trace, procs):
     names = {proc.pid: proc.name for proc in procs}
     segments = []
@@ -188,7 +234,7 @@ def _mean(values):
 
 def simulate(procs, algo, quantum=None, preempt=False, aging=False):
     # Lecture 7 (ch. 6): scheduling criteria — CT, TAT, WT, RT, utilisation, throughput
-    trace = run_ticks(procs, algo, quantum, preempt, aging)
+    trace = run_mlfq(procs) if algo == "mlfq" else run_ticks(procs, algo, quantum, preempt, aging)
     gantt = build_gantt(trace, procs)
     rows = [_row(proc, gantt) for proc in sorted(procs, key=lambda proc: proc.pid)]
     makespan = len(trace)
