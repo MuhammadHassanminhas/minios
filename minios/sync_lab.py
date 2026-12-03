@@ -10,6 +10,7 @@ RACE_TIMEOUT = 60
 BUFFER_SIZE = 5
 ITEMS_PER_PRODUCER = 5
 MEALS = 3
+RW_OPERATIONS = 3
 EAT_SECONDS = 0.002
 STEP_SECONDS = 0.001
 POLL_SECONDS = 0.01
@@ -43,6 +44,14 @@ class BufferResult:
 @dataclass(frozen=True)
 class PhilosophersResult:
     meals: list
+    events: list
+
+
+@dataclass(frozen=True)
+class RWResult:
+    reads: int
+    writes: int
+    max_readers: int
     events: list
 
 
@@ -328,3 +337,83 @@ def philosophers_deadlock(count=5, seconds=3, emit=None):
 
 def format_deadlock(result):
     return "DEADLOCK: " + " -> ".join(f"P{pid}" for pid in result.cycle + result.cycle[:1])
+
+
+class ReadWriteLock:
+    def __init__(self, log):
+        self.turn = threading.Condition()
+        self.readers = 0
+        self.writing = False
+        self.waiting_writers = 0
+        self.max_readers = 0
+        self.value = 0
+        self.reads = 0
+        self.writes = 0
+        self.log = log
+
+    def start_read(self, who):
+        with self.turn:
+            if self.writing or self.waiting_writers:
+                self.log.add(who, "WAIT", "read")
+                self.turn.wait_for(lambda: not self.writing and not self.waiting_writers)
+            self.readers += 1
+            self.max_readers = max(self.max_readers, self.readers)
+            self.log.add(who, "READ", f"readers={self.readers}")
+
+    def end_read(self, who):
+        with self.turn:
+            self.readers -= 1
+            self.reads += 1
+            self.log.add(who, "DONE", "read")
+            self.turn.notify_all()
+
+    def start_write(self, who):
+        with self.turn:
+            if self.writing or self.readers:
+                self.waiting_writers += 1
+                self.log.add(who, "WAIT", "write")
+                self.turn.wait_for(lambda: not self.writing and not self.readers)
+                self.waiting_writers -= 1
+            self.writing = True
+            self.value += 1
+            self.log.add(who, "WRITE", f"value={self.value}")
+
+    def end_write(self, who):
+        with self.turn:
+            self.writing = False
+            self.writes += 1
+            self.log.add(who, "DONE", "write")
+            self.turn.notify_all()
+
+
+def reader(lock, number):
+    who = f"reader-{number}"
+    for _ in range(RW_OPERATIONS):
+        lock.start_read(who)
+        time.sleep(STEP_SECONDS)
+        lock.end_read(who)
+        time.sleep(STEP_SECONDS)
+
+
+def writer(lock, number):
+    who = f"writer-{number}"
+    for _ in range(RW_OPERATIONS):
+        lock.start_write(who)
+        time.sleep(STEP_SECONDS)
+        lock.end_write(who)
+        time.sleep(STEP_SECONDS)
+
+
+# Lecture 9 (ch. 5): readers-writers with writer priority — a waiting writer blocks new readers
+def readers_writers(threads=6, seconds=3, emit=None):
+    log = EventLog()
+    lock = ReadWriteLock(log)
+    writers = max(1, threads // 3)
+    workers = [threading.Thread(target=writer, args=(lock, number)) for number in range(1, writers + 1)]
+    workers += [threading.Thread(target=reader, args=(lock, number)) for number in range(1, threads - writers + 1)]
+    events = run_threads(workers, seconds, "readers-writers", log, emit)
+    return RWResult(lock.reads, lock.writes, lock.max_readers, events)
+
+
+def format_rw(result):
+    return f"RW: reads={result.reads} writes={result.writes} max_readers={result.max_readers}"

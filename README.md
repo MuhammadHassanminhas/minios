@@ -41,6 +41,7 @@ Type `help` in the shell for the same list. Process ids in `bankers`/`request` s
 | `sync bounded-buffer [threads] [seconds]` | producers/consumers, buffer of 5, mutex + two semaphores, live log |
 | `sync philosophers [n] [seconds]` | dining philosophers that cannot deadlock, live log |
 | `sync philosophers [n] [seconds] --deadlock` | every philosopher holds the left fork and waits for the right; after `seconds` a watchdog prints the wait-for cycle `DEADLOCK: P0 -> P1 -> ... -> P0` and stops all threads |
+| `sync readers-writers [threads] [seconds]` | readers share, a writer is alone; writer priority (a waiting writer blocks new readers), live log, `RW: reads= writes= max_readers=` |
 | `bankers <file>` | load available/allocation/max, print the Need matrix and `SAFE: <...>` or `UNSAFE` |
 | `request <pid> <r1> <r2> ...` | resource-request algorithm: `GRANTED` or `DENIED (...)` |
 | `mem init <size>` | create contiguous memory of `<size>` KB |
@@ -57,7 +58,7 @@ Type `help` in the shell for the same list. Process ids in `bankers`/`request` s
 | `exit` | leave the shell |
 
 Defaults: `sync bounded-buffer` 4 threads (half producers, rounded up, 5 items each), `sync philosophers` 5
-philosophers (3 meals each), timeout 3 s; threads 2–64, seconds 1–60.
+philosophers (3 meals each), `sync readers-writers` 6 threads (a third writers, at least 1; 3 operations each), timeout 3 s; threads 2–64, seconds 1–60.
 
 ## Examples
 
@@ -155,6 +156,6 @@ Git history shows the author of every commit.
 - The race demo calls an empty function between reading and writing the counter. Plain `counter += 1` lost no
   updates on CPython 3.10–3.14 in our measurements, because the interpreter switches threads only at certain points.
 - `probe` works only on Linux; its numbers depend on the machine and load at the time of the run.
-- Not implemented yet: `ps --tree`/`fork`/`log`, `sync readers-writers`, `detect`,
+- Not implemented yet: `ps --tree`/`fork`/`log`, `detect`,
   TLB, `pagerep`, aging/MLFQ.
 - `gui` serves only the JSON API (`/api/...`) so far; the browser page itself comes later.

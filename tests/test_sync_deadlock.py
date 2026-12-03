@@ -136,11 +136,11 @@ class DeadlockShellTest(unittest.TestCase):
             "sync bounded-buffer 4 --deadlock": "ERR E03: unknown flag '--deadlock'",
             "sync philosophers --x": "ERR E03: unknown flag '--x'",
             "sync philosophers --deadlock --deadlock": "ERR E03: unknown flag '--deadlock'",
-            "sync readers --deadlock": "ERR E09: unknown problem 'readers' (race bounded-buffer philosophers)",
+            "sync readers --deadlock": "ERR E09: unknown problem 'readers' (race bounded-buffer philosophers readers-writers)",
             "sync philosophers 1 --deadlock": "ERR E03: threads must be an integer from 2 to 64, got '1'",
             "sync philosophers 5 0 --deadlock": "ERR E03: seconds must be an integer from 1 to 60, got '0'",
             "sync philosophers 5 3 9 --deadlock": "ERR E02: usage: sync <problem> [threads] [seconds]",
-            "sync --deadlock": "ERR E09: unknown problem '--deadlock' (race bounded-buffer philosophers)",
+            "sync --deadlock": "ERR E09: unknown problem '--deadlock' (race bounded-buffer philosophers readers-writers)",
         }
         for line, expected in cases.items():
             self.assertEqual(self.shell.execute(line), expected, line)

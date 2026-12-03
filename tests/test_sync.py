@@ -172,7 +172,7 @@ class SyncShellTest(unittest.TestCase):
         cases = {
             "sync": "ERR E02: usage: sync <problem> [threads] [seconds]",
             "sync philosophers 5 3 1": "ERR E02: usage: sync <problem> [threads] [seconds]",
-            "sync lifo": "ERR E09: unknown problem 'lifo' (race bounded-buffer philosophers)",
+            "sync lifo": "ERR E09: unknown problem 'lifo' (race bounded-buffer philosophers readers-writers)",
             "sync race 2": "ERR E02: usage: sync race",
             "sync bounded-buffer 1": "ERR E03: threads must be an integer from 2 to 64, got '1'",
             "sync bounded-buffer 65": "ERR E03: threads must be an integer from 2 to 64, got '65'",

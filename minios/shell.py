@@ -26,7 +26,8 @@ REQUEST_USAGE = "request <pid> <r1> <r2> ..."
 MEM_USAGE = "mem [init <size>]"
 PAGETABLE_USAGE = "pagetable <pid> <f0> <f1> ..."
 SYNC_USAGE = "sync <problem> [threads] [seconds]"
-SYNC_PROBLEMS = ("race", "bounded-buffer", "philosophers")
+SYNC_PROBLEMS = ("race", "bounded-buffer", "philosophers", "readers-writers")
+SYNC_DEFAULT_THREADS = {"bounded-buffer": 4, "philosophers": 5, "readers-writers": 6}
 MAX_SYNC_THREADS = 64
 MAX_SYNC_SECONDS = 60
 GUI_USAGE = "gui [port]"
@@ -260,11 +261,13 @@ class Shell:
             if extra:
                 raise MiniOSError(E02, "usage: sync race")
             return sync_lab.format_race(sync_lab.race())
-        threads, seconds = parse_sync_numbers(extra, 4 if problem == "bounded-buffer" else 5)
+        threads, seconds = parse_sync_numbers(extra, SYNC_DEFAULT_THREADS[problem])
         lines = []
         emit = self.emit if self.emit is not None else lines.append
         if problem == "bounded-buffer":
             lines.append(sync_lab.format_buffer(sync_lab.bounded_buffer(threads, seconds, emit)))
+        elif problem == "readers-writers":
+            lines.append(sync_lab.format_rw(sync_lab.readers_writers(threads, seconds, emit)))
         elif deadlock:
             lines.append(sync_lab.format_deadlock(sync_lab.philosophers_deadlock(threads, seconds, emit)))
         else:
