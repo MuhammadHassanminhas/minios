@@ -16,6 +16,7 @@ HELP_BLOCK = (
     "kill <pid>  - terminate a process\n"
     "reset  - clear all state\n"
     "sched <algo> [quantum]  - simulate CPU scheduling\n"
+    "sync <problem> [threads] [seconds]  - run a real multithreaded demo\n"
     "bankers <file>  - load a Banker's file and check safety\n"
     "request <pid> <r1> <r2> ...  - request resources for a process\n"
     "mem [init <size>]  - show the memory map or create memory\n"

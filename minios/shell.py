@@ -1,9 +1,10 @@
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from . import banker, bench, memory, probe
+from . import banker, bench, memory, probe, sync_lab
 from .errors import E01, E02, E03, E04, E06, E09, E99, MiniOSError
 from .pcb import ProcessTable, State, format_table, parse_int, parse_name
 from .scheduler import format_schedule, simulate
@@ -21,6 +22,10 @@ SCHED_USAGE = "sched <algo> [quantum]"
 REQUEST_USAGE = "request <pid> <r1> <r2> ..."
 MEM_USAGE = "mem [init <size>]"
 PAGETABLE_USAGE = "pagetable <pid> <f0> <f1> ..."
+SYNC_USAGE = "sync <problem> [threads] [seconds]"
+SYNC_PROBLEMS = ("race", "bounded-buffer", "philosophers")
+MAX_SYNC_THREADS = 64
+MAX_SYNC_SECONDS = 60
 
 
 def expect_args(args, count, usage):
@@ -43,6 +48,18 @@ def parse_sched(args):
     return algo, parse_int("quantum", extra[0], 1)
 
 
+def parse_bounded(label, text, low, high):
+    if not re.fullmatch(r"[0-9]+", text) or not low <= int(text) <= high:
+        raise MiniOSError(E03, f"{label} must be an integer from {low} to {high}, got '{text}'")
+    return int(text)
+
+
+def parse_sync_numbers(extra, default_threads):
+    threads = parse_bounded("threads", extra[0], 2, MAX_SYNC_THREADS) if extra else default_threads
+    seconds = parse_bounded("seconds", extra[1], 1, MAX_SYNC_SECONDS) if len(extra) > 1 else 3
+    return threads, seconds
+
+
 def check_length(procs):
     ticks = max(proc.arrival for proc in procs) + sum(proc.burst for proc in procs)
     if ticks > MAX_SCHED_TICKS:
@@ -61,6 +78,7 @@ class Shell:
     def __init__(self, seed=0):
         self.seed = seed
         self.running = True
+        self.emit = None
         self.table = ProcessTable()
         self.banker = None
         self.memory = None
@@ -78,6 +96,7 @@ class Shell:
         self.register("kill", "kill <pid>", "terminate a process", self.cmd_kill)
         self.register("reset", "reset", "clear all state", self.cmd_reset)
         self.register("sched", SCHED_USAGE, "simulate CPU scheduling", self.cmd_sched)
+        self.register("sync", SYNC_USAGE, "run a real multithreaded demo", self.cmd_sync)
         self.register(
             "bankers", "bankers <file>", "load a Banker's file and check safety", self.cmd_bankers
         )
@@ -114,6 +133,7 @@ class Shell:
             return f"ERR {E99}: internal error: {type(error).__name__}: {error}"
 
     def run_lines(self, lines, out):
+        self.emit = lambda text: out.write(text + "\n")
         for raw in lines:
             line = raw.rstrip("\r\n")
             out.write(f"{PROMPT}{line}\n")
@@ -124,6 +144,7 @@ class Shell:
                 break
 
     def run_interactive(self):
+        self.emit = lambda text: print(text, flush=True)
         while self.running:
             try:
                 line = input(PROMPT)
@@ -182,6 +203,26 @@ class Shell:
             raise MiniOSError(E06, "no processes loaded (use load or spawn)")
         check_length(procs)
         return format_schedule(simulate(procs, algo, quantum))
+
+    # Lecture 8 (ch. 5): sync lab — run a real threaded demo, live log printed by the main thread
+    def cmd_sync(self, args):
+        if not 1 <= len(args) <= 3:
+            raise MiniOSError(E02, f"usage: {SYNC_USAGE}")
+        problem, extra = args[0], args[1:]
+        if problem not in SYNC_PROBLEMS:
+            raise MiniOSError(E09, f"unknown problem '{problem}' ({' '.join(SYNC_PROBLEMS)})")
+        if problem == "race":
+            if extra:
+                raise MiniOSError(E02, "usage: sync race")
+            return sync_lab.format_race(sync_lab.race())
+        threads, seconds = parse_sync_numbers(extra, 4 if problem == "bounded-buffer" else 5)
+        lines = []
+        emit = self.emit if self.emit is not None else lines.append
+        if problem == "bounded-buffer":
+            lines.append(sync_lab.format_buffer(sync_lab.bounded_buffer(threads, seconds, emit)))
+        else:
+            lines.append(sync_lab.format_philosophers(sync_lab.philosophers(threads, seconds, emit)))
+        return "\n".join(lines)
 
     def cmd_bankers(self, args):
         expect_args(args, 1, "bankers <file>")
