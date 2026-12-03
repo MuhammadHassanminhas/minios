@@ -135,9 +135,9 @@ class ShellFlagTests(unittest.TestCase):
         cases = {
             "sched fcfs --preempt": "ERR E03: flag '--preempt' only works with priority",
             "sched rr 4 --aging": "ERR E03: flag '--aging' only works with priority",
-            "sched priority --fast": "ERR E03: unknown flag '--fast' (--preempt --aging)",
+            "sched priority --fast": "ERR E03: unknown flag '--fast' (--preempt --aging --animate)",
             "sched priority --preempt --preempt": "ERR E03: flag '--preempt' given twice",
-            "sched --preempt": "ERR E02: usage: sched <algo> [quantum] [--preempt] [--aging]",
+            "sched --preempt": "ERR E02: usage: sched <algo> [quantum] [--preempt] [--aging] [--animate]",
             "sched lifo --aging": "ERR E09: unknown algorithm 'lifo' (fcfs sjf srtf rr priority mlfq)",
             "sched priority 3 --preempt": "ERR E03: algorithm 'priority' takes no quantum, got '3'",
         }

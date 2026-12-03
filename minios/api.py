@@ -99,7 +99,7 @@ def post_sched(shell, body):
         if body.get(flag, False) not in (True, False):
             raise MiniOSError(E03, f"{flag} must be true or false")
     words += [f"--{flag}" for flag in ("preempt", "aging") if body.get(flag) is True]
-    algo, quantum, options = parse_sched(words)
+    algo, quantum, options, _ = parse_sched(words)
     result = simulate(active_processes(shell), algo, quantum, **options)
     shell.table.record_trace(result.trace)
     return schedule_data(result)

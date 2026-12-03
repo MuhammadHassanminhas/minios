@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from . import advisor, banker, bench, memory, probe, sync_lab
+from . import advisor, banker, bench, memory, probe, render, sync_lab
 from .errors import E01, E02, E03, E04, E06, E09, E99, MiniOSError
 from .pcb import ProcessTable, State, format_log, format_table, format_tree, parse_int, parse_name
 from .scheduler import AGING_TICKS, format_schedule, simulate
@@ -22,8 +22,9 @@ ALGORITHMS = ("fcfs", "sjf", "srtf", "rr", "priority", "mlfq")
 MAX_SCHED_TICKS = 200000
 PROBE_RUNS = 5
 PROBE_USAGE = "probe [--policy normal|batch|rr] [--cores 1|all]"
-SCHED_USAGE = "sched <algo> [quantum] [--preempt] [--aging]"
-SCHED_FLAGS = ("--preempt", "--aging")
+SCHED_USAGE = "sched <algo> [quantum] [--preempt] [--aging] [--animate]"
+SCHED_FLAGS = ("--preempt", "--aging", "--animate")
+PRIORITY_FLAGS = ("--preempt", "--aging")
 REQUEST_USAGE = "request <pid> <r1> <r2> ..."
 MEM_USAGE = "mem [init <size>]"
 PAGETABLE_USAGE = "pagetable <pid> <f0> <f1> ..."
@@ -84,16 +85,18 @@ def parse_sched(args):
     algo, extra = words[0], words[1:]
     if algo not in ALGORITHMS:
         raise MiniOSError(E09, f"unknown algorithm '{algo}' ({' '.join(ALGORITHMS)})")
-    if flags and algo != "priority":
-        raise MiniOSError(E03, f"flag '{flags[0]}' only works with priority")
+    priority_flags = [flag for flag in flags if flag in PRIORITY_FLAGS]
+    if priority_flags and algo != "priority":
+        raise MiniOSError(E03, f"flag '{priority_flags[0]}' only works with priority")
     options = {"preempt": "--preempt" in flags, "aging": "--aging" in flags}
+    animate = "--animate" in flags
     if algo != "rr":
         if extra:
             raise MiniOSError(E03, f"algorithm '{algo}' takes no quantum, got '{extra[0]}'")
-        return algo, None, options
+        return algo, None, options, animate
     if not extra:
         raise MiniOSError(E02, f"usage: {SCHED_USAGE}")
-    return algo, parse_int("quantum", extra[0], 1), options
+    return algo, parse_int("quantum", extra[0], 1), options, animate
 
 
 def parse_bounded(label, text, low, high):
@@ -286,14 +289,20 @@ class Shell:
         return "RESET"
 
     def cmd_sched(self, args):
-        algo, quantum, options = parse_sched(args)
+        algo, quantum, options, animate = parse_sched(args)
         procs = [proc for proc in self.table.procs if proc.state is not State.TERMINATED]
         if not procs:
             raise MiniOSError(E06, "no processes loaded (use load or spawn)")
         check_length(procs)
         result = simulate(procs, algo, quantum, **options)
+        if animate:
+            render.check_size(result)
         self.table.record_trace(result.trace)
-        return format_schedule(result)
+        if not animate:
+            return format_schedule(result)
+        if self.interactive:
+            render.play(result)
+        return f"{format_schedule(result)}\n{render.final_chart(result)}"
 
     # Lecture 8 (ch. 5): sync lab — run a real threaded demo, live log printed by the main thread
     def cmd_sync(self, args):

@@ -31,7 +31,7 @@ HELP_TEXT = (
     "fork <pid>  - copy a process as its child\n"
     "log  - show every process state change\n"
     "reset  - clear all state\n"
-    "sched <algo> [quantum] [--preempt] [--aging]  - simulate CPU scheduling (aging: priority -1 per 5 ticks ready)\n"
+    "sched <algo> [quantum] [--preempt] [--aging] [--animate]  - simulate CPU scheduling (aging: priority -1 per 5 ticks ready)\n"
     "sync <problem> [threads] [seconds]  - run a real multithreaded demo\n"
     "bankers <file>  - load a Banker's file and check safety\n"
     "request <pid> <r1> <r2> ...  - request resources for a process\n"

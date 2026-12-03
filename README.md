@@ -42,6 +42,7 @@ Type `help` in the shell for the same list. Process ids in `bankers`/`request` s
 | `reset` | clear processes, Banker's data, memory and page tables |
 | `sched <fcfs\|sjf\|srtf\|priority\|rr\|mlfq> [quantum]` | simulate CPU scheduling; `rr` needs a quantum; `mlfq` = Q0 quantum 4, Q1 quantum 8, Q2 FCFS, new jobs enter Q0, a full quantum demotes, a higher queue pre-empts |
 | `sched priority [--preempt] [--aging]` | `--preempt`: a ready job with a strictly lower priority number pre-empts; `--aging`: every 5 ticks spent ready lowers the priority number by 1 (min 0) |
+| `sched <algo> [quantum] ... --animate` | bonus: replays the finished trace as a growing text Gantt chart (`#` running, `.` waiting) in the terminal, about 3 s at most; under `--script` or piped input there is no delay — the normal output plus the final chart; up to 100 ticks |
 | `sync race` | two threads add 1,000,000 each, without and then with a lock |
 | `sync bounded-buffer [threads] [seconds]` | producers/consumers, buffer of 5, mutex + two semaphores, live log |
 | `sync philosophers [n] [seconds]` | dining philosophers that cannot deadlock, live log |
