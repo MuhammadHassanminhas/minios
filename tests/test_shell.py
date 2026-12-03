@@ -25,9 +25,11 @@ class ErrorTypeTests(unittest.TestCase):
 HELP_TEXT = (
     "help  - list all commands\n"
     "load <file>  - load processes from a CSV file\n"
-    "ps  - show the process table\n"
+    "ps [--tree]  - show the process table (or the parent/child tree)\n"
     "spawn <name> <arrival> <burst> <priority>  - add one process\n"
     "kill <pid>  - terminate a process\n"
+    "fork <pid>  - copy a process as its child\n"
+    "log  - show every process state change\n"
     "reset  - clear all state\n"
     "sched <algo> [quantum] [--preempt] [--aging]  - simulate CPU scheduling (aging: priority -1 per 5 ticks ready)\n"
     "sync <problem> [threads] [seconds]  - run a real multithreaded demo\n"
@@ -375,7 +377,7 @@ class ShellCommandTests(unittest.TestCase):
         self.assertEqual(self.run_command("ps"), PS_HEADER)
 
     def test_ps_with_an_argument_is_e02(self):
-        self.assertEqual(self.run_command("ps now"), "ERR E02: usage: ps")
+        self.assertEqual(self.run_command("ps now"), "ERR E02: usage: ps [--tree]")
 
     def test_spawn_on_an_empty_table_gives_pid_1(self):
         self.assertEqual(self.run_command("spawn A 0 4 1"), "SPAWNED A as pid 1")
@@ -470,7 +472,7 @@ class ShellCommandTests(unittest.TestCase):
 
     def test_commands_are_registered_in_the_order_of_the_brief(self):
         self.assertEqual(
-            list(self.shell.commands), ["help", "load", "ps", "spawn", "kill", "reset", "sched", "sync", "bankers", "request", "mem", "malloc", "free", "pagesize", "pagetable", "translate", "tlb", "pagerep", "advise", "probe", "bench", "gui", "exit"]
+            list(self.shell.commands), ["help", "load", "ps", "spawn", "kill", "fork", "log", "reset", "sched", "sync", "bankers", "request", "mem", "malloc", "free", "pagesize", "pagetable", "translate", "tlb", "pagerep", "advise", "probe", "bench", "gui", "exit"]
         )
 
 

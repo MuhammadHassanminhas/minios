@@ -9,7 +9,7 @@ from typing import Callable
 
 from . import advisor, banker, bench, memory, probe, sync_lab
 from .errors import E01, E02, E03, E04, E06, E09, E99, MiniOSError
-from .pcb import ProcessTable, State, format_table, parse_int, parse_name
+from .pcb import ProcessTable, State, format_log, format_table, format_tree, parse_int, parse_name
 from .scheduler import AGING_TICKS, format_schedule, simulate
 
 try:
@@ -143,7 +143,7 @@ class Shell:
         self.commands = {}
         self.register("help", "help", "list all commands", self.cmd_help)
         self.register("load", "load <file>", "load processes from a CSV file", self.cmd_load)
-        self.register("ps", "ps", "show the process table", self.cmd_ps)
+        self.register("ps", "ps [--tree]", "show the process table (or the parent/child tree)", self.cmd_ps)
         self.register(
             "spawn",
             "spawn <name> <arrival> <burst> <priority>",
@@ -151,6 +151,8 @@ class Shell:
             self.cmd_spawn,
         )
         self.register("kill", "kill <pid>", "terminate a process", self.cmd_kill)
+        self.register("fork", "fork <pid>", "copy a process as its child", self.cmd_fork)
+        self.register("log", "log", "show every process state change", self.cmd_log)
         self.register("reset", "reset", "clear all state", self.cmd_reset)
         sched_summary = f"simulate CPU scheduling (aging: priority -1 per {AGING_TICKS} ticks ready)"
         self.register("sched", SCHED_USAGE, sched_summary, self.cmd_sched)
@@ -234,8 +236,9 @@ class Shell:
         return f"LOADED {len(procs)} processes from {args[0]}"
 
     def cmd_ps(self, args):
-        expect_args(args, 0, "ps")
-        return format_table(self.table.procs)
+        if args not in ([], ["--tree"]):
+            raise MiniOSError(E02, "usage: ps [--tree]")
+        return format_tree(self.table.procs) if args else format_table(self.table.procs)
 
     def cmd_spawn(self, args):
         expect_args(args, 4, "spawn <name> <arrival> <burst> <priority>")
@@ -251,6 +254,15 @@ class Shell:
         proc = self.table.kill(parse_int("pid", args[0], 1))
         return f"KILLED pid {proc.pid}"
 
+    def cmd_fork(self, args):
+        expect_args(args, 1, "fork <pid>")
+        child = self.table.fork(parse_int("pid", args[0], 1))
+        return f"FORKED pid {child.parent} as pid {child.pid}"
+
+    def cmd_log(self, args):
+        expect_args(args, 0, "log")
+        return format_log(self.table.log)
+
     def cmd_reset(self, args):
         expect_args(args, 0, "reset")
         self.table.reset()
@@ -265,7 +277,9 @@ class Shell:
         if not procs:
             raise MiniOSError(E06, "no processes loaded (use load or spawn)")
         check_length(procs)
-        return format_schedule(simulate(procs, algo, quantum, **options))
+        result = simulate(procs, algo, quantum, **options)
+        self.table.record_trace(result.trace)
+        return format_schedule(result)
 
     # Lecture 8 (ch. 5): sync lab — run a real threaded demo, live log printed by the main thread
     def cmd_sync(self, args):

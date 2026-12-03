@@ -55,7 +55,7 @@ def get_processes(shell, body):
 
 def post_load(shell, body):
     if "csv" in body:
-        shell.table.procs = parse_csv(str(body["csv"]))
+        shell.table.replace(parse_csv(str(body["csv"])))
     else:
         shell.table.load_csv(str(field(body, "path")))
     return table_data(shell)
@@ -100,7 +100,14 @@ def post_sched(shell, body):
             raise MiniOSError(E03, f"{flag} must be true or false")
     words += [f"--{flag}" for flag in ("preempt", "aging") if body.get(flag) is True]
     algo, quantum, options = parse_sched(words)
-    return schedule_data(simulate(active_processes(shell), algo, quantum, **options))
+    result = simulate(active_processes(shell), algo, quantum, **options)
+    shell.table.record_trace(result.trace)
+    return schedule_data(result)
+
+
+def get_log(shell, body):
+    log = shell.table.log
+    return {"transitions": [{"tick": e.tick, "pid": e.pid, "from": e.old, "to": e.new, "reason": e.cmd} for e in log]}
 
 
 def post_compare(shell, body):
@@ -245,6 +252,7 @@ ROUTES = {
     ("POST", "/api/kill"): post_kill,
     ("POST", "/api/reset"): post_reset,
     ("POST", "/api/sched"): post_sched,
+    ("GET", "/api/log"): get_log,
     ("POST", "/api/sched/compare"): post_compare,
     ("POST", "/api/advise"): post_advise,
     ("POST", "/api/bankers"): post_bankers,

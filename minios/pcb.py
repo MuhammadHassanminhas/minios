@@ -6,6 +6,8 @@ from typing import Optional
 
 from .errors import E03, E04, E05, E07, E08, MiniOSError
 
+CREATED = "-"
+
 HEADER = ["pid", "name", "arrival", "burst", "priority"]
 TABLE_HEADS = ["PID", "NAME", "STATE", "ARR", "BURST", "REM", "PRIO", "FIRST", "FINISH"]
 TABLE_WIDTHS = [4, 5, 11, 4, 5, 4, 4, 5]
@@ -35,6 +37,15 @@ class PCB:
     def __post_init__(self):
         if self.remaining is None:
             self.remaining = self.burst
+
+
+@dataclass(frozen=True)
+class Transition:
+    pid: int
+    old: str
+    new: str
+    cmd: str
+    tick: Optional[int] = None
 
 
 def parse_int(label, text, minimum):
@@ -95,20 +106,47 @@ def parse_csv(text):
 class ProcessTable:
     def __init__(self):
         self.procs = []
+        self.log = []
+
+    def record(self, pid, old, new, cmd, tick=None):
+        self.log.append(Transition(pid, old, new, cmd, tick))
+
+    def replace(self, procs):
+        self.procs = procs
+        for proc in procs:
+            self.record(proc.pid, CREATED, proc.state.value, "load")
+        return procs
 
     def load_csv(self, path):
         try:
             text = Path(path).read_text(encoding="utf-8-sig")
         except (OSError, UnicodeDecodeError):
             raise MiniOSError(E04, f"cannot open '{path}'") from None
-        self.procs = parse_csv(text)
-        return self.procs
+        return self.replace(parse_csv(text))
+
+    def next_pid(self):
+        return max((proc.pid for proc in self.procs), default=0) + 1
+
+    def add(self, proc, cmd):
+        self.procs.append(proc)
+        self.record(proc.pid, CREATED, proc.state.value, cmd)
+        return proc
 
     def spawn(self, name, arrival, burst, priority):
-        pid = max((proc.pid for proc in self.procs), default=0) + 1
-        proc = PCB(pid, name, arrival, burst, priority)
-        self.procs.append(proc)
-        return proc
+        return self.add(PCB(self.next_pid(), name, arrival, burst, priority), "spawn")
+
+    def fork(self, pid):
+        parent = self.get(pid)
+        if parent.state is State.TERMINATED:
+            raise MiniOSError(E03, f"cannot fork terminated pid {pid}")
+        child = PCB(self.next_pid(), f"{parent.name}.c", parent.arrival, parent.burst, parent.priority)
+        child.remaining, child.parent = parent.remaining, parent.pid
+        return self.add(child, "fork")
+
+    def record_trace(self, trace):
+        for tick in trace:
+            for event in tick.events:
+                self.record(event["pid"], event["from"], event["to"], "sched", tick.t)
 
     def get(self, pid):
         for proc in self.procs:
@@ -118,11 +156,14 @@ class ProcessTable:
 
     def kill(self, pid):
         proc = self.get(pid)
+        if proc.state is not State.TERMINATED:
+            self.record(pid, proc.state.value, State.TERMINATED.value, "kill")
         proc.state = State.TERMINATED
         return proc
 
     def reset(self):
         self.procs = []
+        self.log = []
 
 
 def table_line(values):
@@ -151,4 +192,32 @@ def table_cells(proc):
 def format_table(procs):
     lines = [table_line(TABLE_HEADS)]
     lines += [table_line(table_cells(proc)) for proc in procs]
+    return "\n".join(lines)
+
+
+def format_log(log):
+    if not log:
+        return "LOG: empty"
+    return "\n".join(
+        f"{number}: pid {entry.pid} {entry.old} -> {entry.new} ({entry.cmd})" for number, entry in enumerate(log, 1)
+    )
+
+
+def tree_lines(proc, children, depth):
+    lines = [f"{'  ' * depth}{proc.pid} {proc.name} {proc.state.value}"]
+    for child in children.get(proc.pid, []):
+        lines += tree_lines(child, children, depth + 1)
+    return lines
+
+
+def format_tree(procs):
+    ordered = sorted(procs, key=lambda proc: proc.pid)
+    pids = {proc.pid for proc in ordered}
+    children = {}
+    for proc in ordered:
+        children.setdefault(proc.parent, []).append(proc)
+    roots = [proc for proc in ordered if proc.parent is None or proc.parent not in pids]
+    lines = []
+    for root in roots:
+        lines += tree_lines(root, children, 0)
     return "\n".join(lines)

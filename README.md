@@ -33,8 +33,11 @@ Type `help` in the shell for the same list. Process ids in `bankers`/`request` s
 | `help` | list all commands |
 | `load <file>` | load processes from a CSV (`pid,name,arrival,burst,priority`); replaces the table |
 | `ps` | show the process table |
+| `ps --tree` | parent/child tree: `<pid> <name> <STATE>`, children indented 2 spaces under their parent |
 | `spawn <name> <arrival> <burst> <priority>` | add one process (pid = highest pid + 1) |
 | `kill <pid>` | mark a process TERMINATED |
+| `fork <pid>` | copy a process as a new child `<name>.c` (pid = max + 1): `FORKED pid <p> as pid <c>`; a killed parent leaves its children |
+| `log` | every state change so far: `<n>: pid <p> <OLD> -> <NEW> (<cmd>)` from load, spawn, kill, fork and sched; `reset` clears it |
 | `reset` | clear processes, Banker's data, memory and page tables |
 | `sched <fcfs\|sjf\|srtf\|priority\|rr\|mlfq> [quantum]` | simulate CPU scheduling; `rr` needs a quantum; `mlfq` = Q0 quantum 4, Q1 quantum 8, Q2 FCFS, new jobs enter Q0, a full quantum demotes, a higher queue pre-empts |
 | `sched priority [--preempt] [--aging]` | `--preempt`: a ready job with a strictly lower priority number pre-empts; `--aging`: every 5 ticks spent ready lowers the priority number by 1 (min 0) |
@@ -159,6 +162,5 @@ Git history shows the author of every commit.
 - The race demo calls an empty function between reading and writing the counter. Plain `counter += 1` lost no
   updates on CPython 3.10–3.14 in our measurements, because the interpreter switches threads only at certain points.
 - `probe` works only on Linux; its numbers depend on the machine and load at the time of the run.
-- Not implemented yet: `ps --tree`/`fork`/`log`, `detect`,
-  TLB, `pagerep`, aging/MLFQ.
+- Not implemented yet: `detect`.
 - `gui` serves only the JSON API (`/api/...`) so far; the browser page itself comes later.

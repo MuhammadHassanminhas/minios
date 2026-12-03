@@ -11,9 +11,11 @@ ROOT = Path(__file__).resolve().parent.parent
 HELP_BLOCK = (
     "help  - list all commands\n"
     "load <file>  - load processes from a CSV file\n"
-    "ps  - show the process table\n"
+    "ps [--tree]  - show the process table (or the parent/child tree)\n"
     "spawn <name> <arrival> <burst> <priority>  - add one process\n"
     "kill <pid>  - terminate a process\n"
+    "fork <pid>  - copy a process as its child\n"
+    "log  - show every process state change\n"
     "reset  - clear all state\n"
     "sched <algo> [quantum] [--preempt] [--aging]  - simulate CPU scheduling (aging: priority -1 per 5 ticks ready)\n"
     "sync <problem> [threads] [seconds]  - run a real multithreaded demo\n"
