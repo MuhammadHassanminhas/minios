@@ -25,6 +25,7 @@ SCHED_USAGE = "sched <algo> [quantum]"
 REQUEST_USAGE = "request <pid> <r1> <r2> ..."
 MEM_USAGE = "mem [init <size>]"
 PAGETABLE_USAGE = "pagetable <pid> <f0> <f1> ..."
+PAGEREP_USAGE = "pagerep <fifo|lru|opt|all> <frames> <ref...>"
 SYNC_USAGE = "sync <problem> [threads] [seconds]"
 SYNC_PROBLEMS = ("race", "bounded-buffer", "philosophers", "readers-writers")
 SYNC_DEFAULT_THREADS = {"bounded-buffer": 4, "philosophers": 5, "readers-writers": 6}
@@ -150,6 +151,7 @@ class Shell:
         self.register(
             "translate", "translate <pid> <logical>", "turn a logical address into a physical one", self.cmd_translate
         )
+        self.register("pagerep", PAGEREP_USAGE, "count page faults for a reference string", self.cmd_pagerep)
         self.register("advise", "advise <file>", "recommend a scheduling policy for a CSV", self.cmd_advise)
         self.register("probe", "probe", "run the Linux process experiment", self.cmd_probe)
         self.register("bench", "bench", "run the scheduler benchmark", self.cmd_bench)
@@ -325,6 +327,15 @@ class Shell:
         expect_args(args, 2, "translate <pid> <logical>")
         pid, logical = parse_int("pid", args[0], 0), parse_int("logical address", args[1], 0)
         return memory.format_translation(self.paging.translate(pid, logical))
+
+    def cmd_pagerep(self, args):
+        if len(args) < 3:
+            raise MiniOSError(E02, f"usage: {PAGEREP_USAGE}")
+        algo = args[0]
+        memory.check_pagerep_algo(algo)
+        frames = parse_int("frames", args[1], 1)
+        refs = [parse_int("page", word, 0) for word in args[2:]]
+        return memory.format_pagerep(memory.pagerep(algo, frames, refs))
 
     def cmd_advise(self, args):
         expect_args(args, 1, "advise <file>")

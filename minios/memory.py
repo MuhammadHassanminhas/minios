@@ -173,3 +173,84 @@ class Paging:
         if table is None:
             raise MiniOSError(E06, f"no page table for pid {pid} (use pagetable <pid> <f0 f1 ...>)")
         return translate(self.page_size, table, logical)
+
+
+PAGEREP_ALGORITHMS = ("fifo", "lru", "opt")
+
+
+@dataclass(frozen=True)
+class PageFaults:
+    algo: str
+    frames: int
+    faults: int
+
+
+def fifo_faults(frames, refs):
+    resident = []
+    faults = 0
+    for page in refs:
+        if page in resident:
+            continue
+        faults += 1
+        if len(resident) == frames:
+            resident.pop(0)
+        resident.append(page)
+    return faults
+
+
+def lru_faults(frames, refs):
+    resident = []
+    faults = 0
+    for page in refs:
+        if page in resident:
+            resident.remove(page)
+        else:
+            faults += 1
+            if len(resident) == frames:
+                resident.pop(0)
+        resident.append(page)
+    return faults
+
+
+def next_use(page, future):
+    return future.index(page) if page in future else len(future)
+
+
+def opt_victim(resident, future):
+    return max(resident, key=lambda page: (next_use(page, future), -page))
+
+
+def opt_faults(frames, refs):
+    resident = []
+    faults = 0
+    for index, page in enumerate(refs):
+        if page in resident:
+            continue
+        faults += 1
+        if len(resident) == frames:
+            resident.remove(opt_victim(resident, refs[index + 1 :]))
+        resident.append(page)
+    return faults
+
+
+PAGEREP_COUNTERS = {"fifo": fifo_faults, "lru": lru_faults, "opt": opt_faults}
+
+
+def check_pagerep_algo(algo):
+    if algo != "all" and algo not in PAGEREP_ALGORITHMS:
+        raise MiniOSError(E09, f"unknown algorithm '{algo}' ({' '.join(PAGEREP_ALGORITHMS)} all)")
+    return PAGEREP_ALGORITHMS if algo == "all" else (algo,)
+
+
+def pagerep(algo, frames, refs):
+    names = check_pagerep_algo(algo)
+    check_int("frames", frames, 1)
+    if not refs:
+        raise MiniOSError(E03, "reference string needs at least one page")
+    for page in refs:
+        check_int("page", page, 0)
+    return [PageFaults(name, frames, PAGEREP_COUNTERS[name](frames, list(refs))) for name in names]
+
+
+def format_pagerep(results):
+    return "\n".join(f"{result.algo.upper()} faults={result.faults}" for result in results)

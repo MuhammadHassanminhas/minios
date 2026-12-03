@@ -39,6 +39,7 @@ HELP_TEXT = (
     "pagesize <bytes>  - set the page size\n"
     "pagetable <pid> <f0> <f1> ...  - set a process's page table\n"
     "translate <pid> <logical>  - turn a logical address into a physical one\n"
+    "pagerep <fifo|lru|opt|all> <frames> <ref...>  - count page faults for a reference string\n"
     "advise <file>  - recommend a scheduling policy for a CSV\n"
     "probe  - run the Linux process experiment\n"
     "bench  - run the scheduler benchmark\n"
@@ -468,7 +469,7 @@ class ShellCommandTests(unittest.TestCase):
 
     def test_commands_are_registered_in_the_order_of_the_brief(self):
         self.assertEqual(
-            list(self.shell.commands), ["help", "load", "ps", "spawn", "kill", "reset", "sched", "sync", "bankers", "request", "mem", "malloc", "free", "pagesize", "pagetable", "translate", "advise", "probe", "bench", "gui", "exit"]
+            list(self.shell.commands), ["help", "load", "ps", "spawn", "kill", "reset", "sched", "sync", "bankers", "request", "mem", "malloc", "free", "pagesize", "pagetable", "translate", "pagerep", "advise", "probe", "bench", "gui", "exit"]
         )
 
 
