@@ -107,7 +107,8 @@ export function GanttChart(props: GanttChartProps) {
     }
     const count = lanes.names.length;
     const base = initialZoom(count);
-    const zoom = laneCount.current === count ? currentZoom(instance, base) : base;
+    const now = currentZoom(instance, base);
+    const zoom = { x: now.x, y: laneCount.current === count ? now.y : base.y };
     laneCount.current = count;
     const colors = themeColors();
     instance.setOption(

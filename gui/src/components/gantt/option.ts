@@ -115,7 +115,7 @@ function barRenderer(segments: Segment[], colors: Colors, until: number | null, 
         shape: box,
         style: idle
           ? { fill, stroke: colors.muted, lineWidth: 1, lineDash: [4, 3], opacity }
-          : { fill, stroke: lit ? colors.fg : colors.bg, lineWidth: lit ? 2 : 1, opacity },
+          : { fill, stroke: lit ? colors.fg : colors.bg, lineWidth: lit ? 2 : box.width >= 4 ? 1 : 0, opacity },
       },
     ];
     const fits = box.height >= FONT + 4 && box.width >= textWidth(segment.name, font) + 8;
@@ -253,7 +253,7 @@ export function ganttOption(input: OptionInput): Option {
       axisLine: { show: true, lineStyle: { color: colors.border } },
       axisTick: { lineStyle: { color: colors.border } },
       splitLine: { lineStyle: { color: colors.border } },
-      axisLabel: { ...axisText, hideOverlap: true },
+      axisLabel: { ...axisText, hideOverlap: true, formatter: (value: number) => String(value) },
     },
     yAxis: {
       type: "category",
