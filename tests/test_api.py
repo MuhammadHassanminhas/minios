@@ -205,6 +205,10 @@ class BankerMemoryApiTest(ApiCase):
         self.assertEqual((data["safe"], data["sequence"]), (True, [1, 3, 0, 2, 4]))
         self.assertEqual(data["need"][0], [7, 4, 3])
         self.assertEqual(sorted(data["steps"][0]), ["need", "pid", "work_after", "work_before"])
+        self.assertEqual(data["state"]["available"], [3, 3, 2])
+        self.assertEqual(data["state"]["allocation"], [[0, 1, 0], [2, 0, 0], [3, 0, 2], [2, 1, 1], [0, 0, 2]])
+        self.assertEqual(data["state"]["max"], [[7, 5, 3], [3, 2, 2], [9, 0, 2], [2, 2, 2], [4, 3, 3]])
+        self.assertEqual(data["state"]["need"], data["need"])
         state = self.server.shell.banker
         body = {"available": state.available, "allocation": state.allocation, "max": state.max}
         self.assertEqual(self.ok("/api/bankers", body), data)

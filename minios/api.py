@@ -196,6 +196,7 @@ def post_bankers(shell, body):
         "safe": result.safe,
         "sequence": result.sequence,
         "steps": [asdict(step) for step in result.steps],
+        "state": state_data(shell.banker),
     }
 
 

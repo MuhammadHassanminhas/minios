@@ -100,6 +100,7 @@ export interface BankersResult {
   safe: boolean;
   sequence: number[];
   steps: SafetyStep[];
+  state: BankerState;
 }
 
 export type BankersRequest = { path: string } | Omit<BankerState, "need">;

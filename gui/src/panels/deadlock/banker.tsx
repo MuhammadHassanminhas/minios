@@ -87,11 +87,9 @@ export function Banker() {
     if (!loaded) {
       return;
     }
-    setResult(loaded);
-    const zero = loaded.need[0]?.map(() => 0);
-    const snapshot = zero ? await api.request(0, zero).catch(() => null) : null;
-    if (snapshot && loads.current === mine) {
-      setState(snapshot.state);
+    if (loads.current === mine) {
+      setResult(loaded);
+      setState(loaded.state);
     }
   }
 
