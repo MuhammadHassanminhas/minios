@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import Advisor from "./Advisor";
 import Benchmark from "./Benchmark";
 import Deadlock from "./Deadlock";
@@ -14,6 +14,13 @@ import { useTheme } from "./theme";
 
 function panelFromHash() {
   return PANELS.find((panel) => `#${panel.id}` === window.location.hash) ?? PANELS[0];
+}
+
+function openWithSpace(event: KeyboardEvent<HTMLAnchorElement>) {
+  if (event.key === " ") {
+    event.preventDefault();
+    event.currentTarget.click();
+  }
 }
 
 export default function App() {
@@ -41,6 +48,7 @@ export default function App() {
               <li key={item.id}>
                 <a
                   href={`#${item.id}`}
+                  onKeyDown={openWithSpace}
                   aria-current={item === panel ? "page" : undefined}
                   className="block px-4 py-2 text-sm text-muted hover:bg-subtle aria-[current=page]:bg-subtle aria-[current=page]:font-semibold aria-[current=page]:text-ink"
                 >
@@ -79,9 +87,6 @@ export default function App() {
           <div hidden={panel.id !== "benchmark"}>
             <Benchmark active={panel.id === "benchmark"} />
           </div>
-          {!["terminal", "scheduler", "advisor", "overview", "sync", "deadlock", "memory", "probe", "benchmark"].includes(panel.id) && (
-            <p className="mt-2 text-sm text-muted">This panel is not built yet (task {panel.task}).</p>
-          )}
         </main>
       </div>
       <StatusBar />
