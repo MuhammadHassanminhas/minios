@@ -8,7 +8,9 @@ import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { GanttChart } from "./gantt-chart";
+import { useReducedMotion } from "./hooks";
 import type { GanttMode, Segment } from "./option";
+import { ReplayBar, useReplay } from "./replay";
 import { SegmentTable } from "./segment-table";
 
 export interface GanttRun {
@@ -35,6 +37,9 @@ export function GanttView({ runs, title = "Gantt", mark, mode: first = "lanes", 
   const lit = highlight === undefined ? hover : highlight;
   const max = Math.max(0, ...runs.map((run) => run.segments.at(-1)?.end ?? 0));
   const many = runs.length > 1;
+  const reduced = useReducedMotion();
+  const replay = useReplay(max, reduced);
+  const until = replay.t < max ? replay.t : null;
   const hovered = useCallback(
     (pid: number | null) => {
       setHover(pid);
@@ -73,6 +78,7 @@ export function GanttView({ runs, title = "Gantt", mark, mode: first = "lanes", 
   return (
     <Section title={title} actions={actions}>
       <div className="grid gap-3">
+        <ReplayBar replay={replay} reduced={reduced} />
         {runs.map((run) => (
           <div key={run.id} className="grid min-w-0 gap-2">
             {many ? <h3 className="font-mono text-xs text-muted-foreground">{run.label}</h3> : null}
@@ -81,6 +87,7 @@ export function GanttView({ runs, title = "Gantt", mark, mode: first = "lanes", 
               mode={mode}
               label={`Gantt chart ${run.label}`}
               max={max}
+              until={until}
               highlight={lit}
               onHover={hovered}
               group={many ? group : undefined}
