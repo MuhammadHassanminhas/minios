@@ -1,0 +1,52 @@
+import { useEffect, useState } from "react";
+import { PANELS } from "./panels";
+import StatusBar from "./StatusBar";
+import { useTheme } from "./theme";
+
+function panelFromHash() {
+  return PANELS.find((panel) => `#${panel.id}` === window.location.hash) ?? PANELS[0];
+}
+
+export default function App() {
+  const [panel, setPanel] = useState(panelFromHash);
+  const { theme, toggle } = useTheme();
+
+  useEffect(() => {
+    const follow = () => setPanel(panelFromHash());
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <header className="flex items-center justify-between border-b border-line px-4 py-3">
+        <h1 className="text-lg font-semibold">MiniOS</h1>
+        <button type="button" onClick={toggle} className="rounded border border-line px-3 py-1 text-sm">
+          {theme === "light" ? "Dark theme" : "Light theme"}
+        </button>
+      </header>
+      <div className="flex flex-1 flex-col sm:flex-row">
+        <nav aria-label="Panels" className="border-line max-sm:border-b sm:w-44 sm:border-r">
+          <ul className="flex flex-wrap sm:flex-col">
+            {PANELS.map((item) => (
+              <li key={item.id}>
+                <a
+                  href={`#${item.id}`}
+                  aria-current={item === panel ? "page" : undefined}
+                  className="block px-4 py-2 text-sm text-muted hover:bg-subtle aria-[current=page]:bg-subtle aria-[current=page]:font-semibold aria-[current=page]:text-ink"
+                >
+                  {item.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <main className="flex-1 p-6">
+          <h2 className="text-xl font-semibold">{panel.title}</h2>
+          <p className="mt-2 text-sm text-muted">This panel is not built yet (task {panel.task}).</p>
+        </main>
+      </div>
+      <StatusBar />
+    </div>
+  );
+}

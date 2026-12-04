@@ -159,6 +159,20 @@ results/     bench.csv, summary.csv, extras.csv, extras_summary.csv, starvation.
 
 Git history shows the author of every commit.
 
+## GUI
+
+Needs Node.js (tested with node 22.23.1, npm 10.9.8). Python alone is enough for everything else.
+
+```
+cd gui && npm ci && npm run build && cd ..
+python3 -m minios
+minios> load workloads/sample.csv
+minios> gui
+```
+
+`gui [port]` (default 8765) serves the built page and the JSON API on 127.0.0.1 only. The page and the REPL share one
+session. It has a light theme (default) and a dark theme.
+
 ## Known limitations
 
 - The scheduler is a tick simulator: context switches are counted but cost no time.
@@ -166,4 +180,4 @@ Git history shows the author of every commit.
   updates on CPython 3.10–3.14 in our measurements, because the interpreter switches threads only at certain points.
 - `probe` works only on Linux; its numbers depend on the machine and load at the time of the run. `--policy rr`
   needs root (or `ulimit -r` > 0); without it the probe stops with `ERR E11` before any workload runs and writes no files.
-- `gui` serves only the JSON API (`/api/...`) so far; the browser page itself comes later.
+- The GUI panels are placeholders so far; only the navigation, theme switch and status bar work.
