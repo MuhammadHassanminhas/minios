@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { PANELS } from "./panels";
+import Scheduler from "./Scheduler";
 import StatusBar from "./StatusBar";
 import Terminal from "./Terminal";
 import { useTheme } from "./theme";
@@ -47,7 +48,10 @@ export default function App() {
           <div hidden={panel.id !== "terminal"}>
             <Terminal active={panel.id === "terminal"} />
           </div>
-          {panel.id !== "terminal" && (
+          <div hidden={panel.id !== "scheduler"}>
+            <Scheduler />
+          </div>
+          {panel.id !== "terminal" && panel.id !== "scheduler" && (
             <p className="mt-2 text-sm text-muted">This panel is not built yet (task {panel.task}).</p>
           )}
         </main>

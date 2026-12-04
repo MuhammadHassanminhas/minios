@@ -44,7 +44,7 @@ export interface ScheduleResult {
 
 export interface SchedRequest {
   algo: string;
-  quantum?: number | null;
+  quantum?: number | string | null;
   preempt?: boolean;
   aging?: boolean;
 }
