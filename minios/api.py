@@ -25,7 +25,7 @@ from .shell import (
 HOST = "127.0.0.1"
 LOCAL_NAMES = ("127.0.0.1", "localhost")
 DEFAULT_PORT = 8765
-VERSION = "1.6"
+VERSION = "1.7"
 MAX_BODY_BYTES = 1_000_000
 MAX_FRAME_CELLS = 100_000
 QUANTA = [1, 2, 4, 8, 16]

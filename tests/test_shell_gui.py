@@ -48,7 +48,7 @@ class GuiCommandTest(unittest.TestCase):
         self.assertGreater(port, 0)
         self.assertEqual(self.shell.gui.server_address, ("127.0.0.1", port))
         health = self.get(port, "/api/health")
-        self.assertEqual(health["version"], "1.6")
+        self.assertEqual(health["version"], "1.7")
         self.assertTrue(health["ok"])
 
     def test_server_shares_the_repl_session_both_ways(self):

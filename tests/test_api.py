@@ -37,7 +37,7 @@ class ApiCase(unittest.TestCase):
         except urllib.error.HTTPError as reply:
             with reply:
                 status, data = reply.code, json.load(reply)
-        self.assertEqual(data.pop("version"), "1.6")
+        self.assertEqual(data.pop("version"), "1.7")
         return status, data
 
     def ok(self, path, body=None):
