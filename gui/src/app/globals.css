@@ -46,11 +46,6 @@
   --color-good: var(--good);
   --color-bad: var(--bad);
   --color-link: var(--link);
-  --color-page: var(--background);
-  --color-subtle: var(--muted);
-  --color-line: var(--border);
-  --color-edge: var(--input);
-  --color-ink: var(--foreground);
 }
 
 :root {
@@ -90,8 +85,6 @@
   --sidebar-accent-foreground: #171717;
   --sidebar-border: #e5e5e5;
   --sidebar-ring: #2563eb;
-  --page: var(--background);
-  --line: var(--border);
 }
 
 [data-theme="dark"] {
