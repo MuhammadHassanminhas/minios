@@ -161,7 +161,9 @@ Git history shows the author of every commit.
 
 ## GUI
 
-Needs Node.js (tested with node 22.23.1, npm 10.9.8). Python alone is enough for everything else.
+Needs Node.js 20.9 or newer (tested with node 22.23.1, npm 10.9.8). Python alone is enough for everything else.
+The page is a Next.js static export (React, Tailwind CSS, shadcn/ui parts, ECharts, TanStack Table); `npm run build`
+writes it to `gui/dist`, and nothing outside `gui/dist` is needed at run time.
 
 ```
 cd gui && npm ci && npm run build && cd ..
@@ -171,7 +173,12 @@ minios> gui
 ```
 
 `gui [port]` (default 8765) serves the built page and the JSON API on 127.0.0.1 only. The page and the REPL share one
-session. The Scheduler panel runs one algorithm on the loaded processes and draws the Gantt chart and the metrics
+session. The sidebar groups the nine panels (Run, Kernel, Data) and folds to icons; Ctrl+K (Cmd+K on a Mac) opens a
+panel search; `/#memory` style links open a panel directly; the theme button switches light (default) and dark.
+
+Dev mode (live reload while editing the page): start `gui` in the REPL (port 8765), then `cd gui && npm run dev` and
+open http://localhost:3000. The dev server forwards `/api/*` to http://127.0.0.1:8765; set `MINIOS_API` to use another
+port, e.g. `MINIOS_API=http://127.0.0.1:9000 npm run dev`. The Scheduler panel runs one algorithm on the loaded processes and draws the Gantt chart and the metrics
 table. The Advisor panel shows the `advise` ranking for a workload file or the loaded processes.
 The Overview panel shows the process table and the transition log, and can load, spawn, kill and reset.
 The Sync Lab panel starts one `sync` problem and shows its log as it happens (one run at a time; leaving the
