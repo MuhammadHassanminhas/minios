@@ -10,56 +10,12 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api, type ScheduleResult } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import { Metrics } from "./scheduler/metrics";
 
 const ALGORITHMS = ["fcfs", "sjf", "srtf", "rr", "priority", "mlfq"];
-const COLUMNS = ["CT", "TAT", "WT", "RT"] as const;
-const HEAD = "sticky top-0 border-b bg-card px-3 py-1.5 font-sans text-xs font-medium text-muted-foreground";
-const CELL = "px-3 py-1 text-right";
 
 function runLabel(result: ScheduleResult) {
   return result.quantum === null ? result.algo : `${result.algo} ${result.quantum}`;
-}
-
-function Metrics({ result }: { result: ScheduleResult }) {
-  const summary = result.text.split("\n").at(-1);
-
-  return (
-    <Section title="Metrics">
-      <div className="grid gap-3">
-        <div className="max-h-96 overflow-auto rounded-md border">
-          <table className="w-full font-mono text-sm tabular-nums">
-            <thead>
-              <tr>
-                {["PID", ...COLUMNS].map((column) => (
-                  <th key={column} scope="col" className={cn(HEAD, column === "PID" ? "text-left" : "text-right")}>
-                    {column}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {result.rows.map((row) => (
-                <tr key={row.pid} className="border-b last:border-b-0">
-                  <td data-metric={`${row.pid}-PID`} className="px-3 py-1 text-left">
-                    {row.name}
-                  </td>
-                  {COLUMNS.map((column) => (
-                    <td key={column} data-metric={`${row.pid}-${column}`} className={CELL}>
-                      {row[column.toLowerCase() as Lowercase<typeof column>]}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p data-metric="summary" className="font-mono text-xs break-words tabular-nums">
-          {summary}
-        </p>
-      </div>
-    </Section>
-  );
 }
 
 function SingleRun() {
@@ -70,11 +26,13 @@ function SingleRun() {
   const [aging, setAging] = useState(false);
   const [result, setResult] = useState<ScheduleResult | null>(null);
   const [count, setCount] = useState(0);
+  const [lit, setLit] = useState<number | null>(null);
   const { busy, error, run } = useRun();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setResult(null);
+    setLit(null);
     const next = await run(() =>
       api.sched({
         algo,
@@ -154,8 +112,14 @@ function SingleRun() {
       <div className="grid min-w-0 gap-4">
         {result ? (
           <>
-            <GanttView key={count} runs={[{ id: "run", label: runLabel(result), segments: result.gantt }]} mark />
-            <Metrics result={result} />
+            <GanttView
+              key={count}
+              runs={[{ id: "run", label: runLabel(result), segments: result.gantt }]}
+              mark
+              highlight={lit}
+              onHover={setLit}
+            />
+            <Metrics result={result} highlight={lit} onHover={setLit} />
           </>
         ) : busy ? (
           <Skeleton className="h-64 w-full" />
