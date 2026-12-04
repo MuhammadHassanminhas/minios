@@ -72,6 +72,7 @@ export default function Benchmark({ active }: { active: boolean }) {
             attributes={(row) => ({
               "data-summary": `${row.workload}-${row.algo}-${row.quantum || "-"}-${row.metric}`,
             })}
+            empty="-"
           />
         </>
       )}
