@@ -63,7 +63,7 @@ function ChartData({ label, columns, rows, numericFrom, shown }: Omit<ChartFrame
 export function ChartFrame({ title, dataLabel, columns, rows, numericFrom, children }: ChartFrameProps) {
   const [shown, setShown] = useState(false);
   const toggle = (
-    <Button type="button" variant="outline" size="sm" aria-pressed={shown} onClick={() => setShown(!shown)}>
+    <Button type="button" variant="outline" size="sm" aria-pressed={shown} onClick={() => setShown(!shown)} className="aria-pressed:bg-accent">
       <Table2 />
       Data
     </Button>
