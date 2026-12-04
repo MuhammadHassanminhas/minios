@@ -37,7 +37,7 @@ class ApiCase(unittest.TestCase):
         except urllib.error.HTTPError as reply:
             with reply:
                 status, data = reply.code, json.load(reply)
-        self.assertEqual(data.pop("version"), "1.5")
+        self.assertEqual(data.pop("version"), "1.6")
         return status, data
 
     def ok(self, path, body=None):
@@ -265,7 +265,22 @@ class ResultsApiTest(ApiCase):
             "minios.bench.run_bench"
         ) as bench:
             self.assertEqual(len(self.ok("/api/probe")["rows"]), 30)
-            self.assertEqual(len(self.ok("/api/bench")["rows"]), 270)
+            data = self.ok("/api/bench")
+        self.assertEqual(len(data["rows"]), 270)
+        self.assertEqual(len(data["summary"]), 108)
+        self.assertEqual(
+            data["summary"][0],
+            {
+                "workload": "cpu_heavy",
+                "algo": "fcfs",
+                "quantum": "",
+                "metric": "avg_wt",
+                "mean": "855.1700",
+                "ci95_low": "804.7116",
+                "ci95_high": "905.6284",
+                "n": "10",
+            },
+        )
         probe.assert_not_called()
         bench.assert_not_called()
 
@@ -273,6 +288,9 @@ class ResultsApiTest(ApiCase):
         with tempfile.TemporaryDirectory() as folder, working_folder(folder):
             self.assertEqual(self.error("/api/bench"), (400, "E04", "cannot open 'results/bench.csv'"))
             self.assertEqual(self.error("/api/probe")[:2], (400, "E04"))
+            Path("results").mkdir()
+            Path("results/bench.csv").write_text("workload\n")
+            self.assertEqual(self.error("/api/bench"), (400, "E04", "cannot open 'results/summary.csv'"))
 
 
 if __name__ == "__main__":

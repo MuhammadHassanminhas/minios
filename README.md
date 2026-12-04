@@ -178,6 +178,7 @@ The Sync Lab panel starts one `sync` problem and shows its log as it happens (on
 panel stops watching, not the run).
 The Deadlock panel runs the Banker safety check and requests, and deadlock detection with its wait-for graph.
 The Memory panel does contiguous allocation, address translation and page replacement; the API adds `POST /api/translate` and `POST /api/pagerep` (frame contents after every reference).
+The Probe and Benchmark panels only read the files in `results/`; they never run an experiment.
 It has a light theme (default) and a dark theme.
 
 ## Known limitations
@@ -187,4 +188,4 @@ It has a light theme (default) and a dark theme.
   updates on CPython 3.10–3.14 in our measurements, because the interpreter switches threads only at certain points.
 - `probe` works only on Linux; its numbers depend on the machine and load at the time of the run. `--policy rr`
   needs root (or `ulimit -r` > 0); without it the probe stops with `ERR E11` before any workload runs and writes no files.
-- Only the Terminal, Scheduler, Advisor, Overview, Sync Lab, Deadlock and Memory panels of the GUI work so far; the other panels are placeholders. Live `sync` logs and `--animate` replays started from the panel print in the shell that runs `gui`; the panel shows the command's returned output.
+- Live `sync` logs and `--animate` replays started from the Terminal panel print in the shell that runs `gui`; the panel shows the command's returned output.

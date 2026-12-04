@@ -199,6 +199,6 @@ export const api = {
   pagerep: (request: { algos: string[]; frames: number | string; refs: (number | string)[] }) =>
     call<PageReplacement>("pagerep", request),
   probe: () => call<{ rows: Record<string, string>[]; system: string }>("probe"),
-  bench: () => call<{ rows: Record<string, string>[] }>("bench"),
+  bench: () => call<{ rows: Record<string, string>[]; summary: Record<string, string>[] }>("bench"),
   shell: (line: string) => call<{ output: string }>("shell", { line }),
 };

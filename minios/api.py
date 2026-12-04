@@ -25,7 +25,7 @@ from .shell import (
 HOST = "127.0.0.1"
 LOCAL_NAMES = ("127.0.0.1", "localhost")
 DEFAULT_PORT = 8765
-VERSION = "1.5"
+VERSION = "1.6"
 MAX_BODY_BYTES = 1_000_000
 MAX_FRAME_CELLS = 100_000
 QUANTA = [1, 2, 4, 8, 16]
@@ -290,12 +290,16 @@ def read_result(path):
 
 def get_probe(shell, body):
     folder = Path(probe.DEFAULT_OUT)
-    rows = list(csv.DictReader(read_result(folder / "probe.csv").splitlines()))
-    return {"rows": rows, "system": read_result(folder / "system.txt")}
+    return {"rows": read_rows(folder / "probe.csv"), "system": read_result(folder / "system.txt")}
+
+
+def read_rows(path):
+    return list(csv.DictReader(read_result(path).splitlines()))
 
 
 def get_bench(shell, body):
-    return {"rows": list(csv.DictReader(read_result(Path(bench.DEFAULT_OUT)).splitlines()))}
+    path = Path(bench.DEFAULT_OUT)
+    return {"rows": read_rows(path), "summary": read_rows(path.parent / "summary.csv")}
 
 
 def post_shell(shell, body):

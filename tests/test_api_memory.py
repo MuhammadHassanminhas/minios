@@ -37,7 +37,7 @@ class MemoryApiTest(unittest.TestCase):
         except urllib.error.HTTPError as problem:
             status, data = problem.code, json.load(problem)
             problem.close()
-        self.assertEqual(data.pop("version"), "1.5")
+        self.assertEqual(data.pop("version"), "1.6")
         return status, data
 
     def pagerep(self, algos, frames, refs):
