@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { SIDEBAR_KEY } from "@/lib/boot";
 import { panelFromHash, type PanelId } from "@/lib/panels";
 
@@ -37,4 +37,11 @@ export function useHotkey(key: string, run: () => void) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [key, run]);
+}
+
+export function openWithSpace(event: ReactKeyboardEvent<HTMLAnchorElement>) {
+  if (event.key === " ") {
+    event.preventDefault();
+    event.currentTarget.click();
+  }
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { Cpu } from "lucide-react";
-import type { KeyboardEvent } from "react";
 import {
   Sidebar,
   SidebarContent,
@@ -14,14 +13,8 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { GROUPS, PANELS, type Panel } from "@/lib/panels";
+import { openWithSpace } from "./hooks";
 import { PANEL_ICONS } from "./icons";
-
-function openWithSpace(event: KeyboardEvent<HTMLAnchorElement>) {
-  if (event.key === " ") {
-    event.preventDefault();
-    event.currentTarget.click();
-  }
-}
 
 export function AppSidebar({ current }: { current: Panel }) {
   const { setOpenMobile } = useSidebar();

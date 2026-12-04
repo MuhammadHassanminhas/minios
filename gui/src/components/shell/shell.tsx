@@ -7,6 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useTheme } from "@/lib/theme";
 import { AppSidebar } from "./app-sidebar";
 import { useHashPanel, useHotkey, useSidebarState } from "./hooks";
+import { MobileNav } from "./mobile-nav";
 import { Palette } from "./palette";
 import { PanelHost } from "./panel-host";
 import StatusBar from "./status-bar";
@@ -28,6 +29,7 @@ export default function Shell() {
         <AppSidebar current={panel} />
         <SidebarInset className="h-svh min-w-0">
           <TopBar panel={panel} theme={theme} onTheme={toggle} onPalette={() => setPaletteOpen(true)} />
+          <MobileNav current={panel} />
           <main className="min-w-0 flex-1 overflow-auto p-4 md:p-6">
             <PanelHost current={panel.id} />
           </main>

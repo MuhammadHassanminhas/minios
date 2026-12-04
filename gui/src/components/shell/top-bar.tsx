@@ -22,7 +22,7 @@ export function TopBar({ panel, theme, onTheme, onPalette }: TopBarProps) {
   const next = theme === "light" ? "Dark theme" : "Light theme";
   return (
     <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background px-3">
-      <SidebarTrigger />
+      <SidebarTrigger aria-label="Toggle panels menu" />
       <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
       <h1 className="truncate text-sm font-semibold">{panel.title}</h1>
       <p className="hidden truncate text-muted-foreground lg:block">{panel.blurb}</p>
