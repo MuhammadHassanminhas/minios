@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Advisor from "./Advisor";
 import { PANELS } from "./panels";
 import Scheduler from "./Scheduler";
 import StatusBar from "./StatusBar";
@@ -51,7 +52,10 @@ export default function App() {
           <div hidden={panel.id !== "scheduler"}>
             <Scheduler />
           </div>
-          {panel.id !== "terminal" && panel.id !== "scheduler" && (
+          <div hidden={panel.id !== "advisor"}>
+            <Advisor />
+          </div>
+          {!["terminal", "scheduler", "advisor"].includes(panel.id) && (
             <p className="mt-2 text-sm text-muted">This panel is not built yet (task {panel.task}).</p>
           )}
         </main>
