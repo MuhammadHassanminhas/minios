@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useId, useRef, useState, type FormEvent } from "react";
 import { DataTable, type DataColumn } from "@/components/data-table/data-table";
 import { ErrorText, Field, RunButton } from "@/components/kit/kit";
 import { useRun } from "@/components/kit/run";
@@ -7,6 +7,7 @@ import { api, type BankersResult, type BankerState, type SafetyStep } from "@/li
 import { pidColor } from "@/lib/colors";
 import { Verdict } from "./detection";
 import { SourceForm, values, type Source } from "./source-form";
+import { Stepper } from "./stepper";
 
 interface Row {
   pid: number;
@@ -72,6 +73,7 @@ export function Banker() {
   const [at, setAt] = useState(-1);
   const loads = useRef(0);
   const { busy, error, run } = useRun();
+  const move = useCallback((next: (now: number) => number) => setAt(next), []);
 
   async function load(source: Source) {
     const mine = ++loads.current;
@@ -126,6 +128,7 @@ export function Banker() {
           <Verdict ok={result.safe} data-safe>
             {result.safe ? `SAFE: <${order.map((p) => `P${p}`).join(",")}>` : "UNSAFE"}
           </Verdict>
+          {order.length ? <Stepper order={order} at={at} work={result.steps[at]?.work_after} onMove={move} /> : null}
         </div>
       )}
       {result && (
