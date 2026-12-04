@@ -3,6 +3,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 
 from minios import api, memory
 
@@ -77,6 +78,12 @@ class MemoryApiTest(unittest.TestCase):
             keys = ("valid", "page", "offset", "frame", "physical", "text")
             self.assertEqual((status, tuple(data[key] for key in keys)), (200, expected))
         self.assertIsNone(self.server.shell.paging.page_size)
+
+    def test_oversized_pagerep_is_refused_before_computing(self):
+        body = {"algos": ["opt"], "frames": 100, "refs": list(range(1001))}
+        with mock.patch.object(memory, "pagerep", side_effect=AssertionError("computed")):
+            status, data = self.post("/api/pagerep", body)
+        self.assertEqual((status, data["error"]["code"]), (400, "E03"))
 
     def test_errors(self):
         pagerep = {"algos": ["fifo"], "frames": 3, "refs": [1]}

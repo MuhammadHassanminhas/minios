@@ -271,9 +271,9 @@ def post_pagerep(shell, body):
     names = [name for algo in algos for name in memory.check_pagerep_algo(str(algo))]
     frames = int_field(body, "frames", 1)
     refs = list_field(body, "refs")
-    counted = [memory.pagerep(name, frames, refs)[0] for name in names]
     if frames * len(refs) > MAX_FRAME_CELLS:
         raise MiniOSError(E03, f"frames x references must be at most {MAX_FRAME_CELLS}")
+    counted = [memory.pagerep(name, frames, refs)[0] for name in names]
     results = [
         {"algo": one.algo, "faults": one.faults, "frames_over_time": memory.frames_over_time(one.algo, frames, refs)}
         for one in counted
