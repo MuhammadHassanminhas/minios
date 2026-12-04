@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Advisor from "./Advisor";
+import Deadlock from "./Deadlock";
 import { PANELS } from "./panels";
 import Overview from "./Overview";
 import Scheduler from "./Scheduler";
@@ -63,7 +64,10 @@ export default function App() {
           <div hidden={panel.id !== "sync"}>
             <SyncLab active={panel.id === "sync"} />
           </div>
-          {!["terminal", "scheduler", "advisor", "overview", "sync"].includes(panel.id) && (
+          <div hidden={panel.id !== "deadlock"}>
+            <Deadlock />
+          </div>
+          {!["terminal", "scheduler", "advisor", "overview", "sync", "deadlock"].includes(panel.id) && (
             <p className="mt-2 text-sm text-muted">This panel is not built yet (task {panel.task}).</p>
           )}
         </main>

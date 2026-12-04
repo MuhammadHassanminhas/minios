@@ -37,7 +37,7 @@ class ApiCase(unittest.TestCase):
         except urllib.error.HTTPError as reply:
             with reply:
                 status, data = reply.code, json.load(reply)
-        self.assertEqual(data.pop("version"), "1.3")
+        self.assertEqual(data.pop("version"), "1.4")
         return status, data
 
     def ok(self, path, body=None):
@@ -231,7 +231,13 @@ class BankerMemoryApiTest(ApiCase):
             "allocation": [[0, 1, 0], [2, 0, 0], [3, 0, 3], [2, 1, 1], [0, 0, 2]],
             "request": [[0, 0, 0], [2, 0, 2], [0, 0, 1], [1, 0, 0], [0, 0, 2]],
         }
+        self.assertEqual(
+            (clear["order"], clear["processes"], clear["text"]), ([0, 2, 1, 3, 4], 5, "NO DEADLOCK: P0,P2,P1,P3,P4")
+        )
         data = self.ok("/api/detect", body)
+        edges = "1 2,1 3,1 4,2 3,2 4,3 1,3 2,4 2,4 3".split(",")
+        lines = ["DEADLOCKED: P1,P2,P3,P4"] + ["P{} -> P{}".format(*edge.split()) for edge in edges]
+        self.assertEqual((data["order"], data["processes"], data["text"]), ([], 5, "\n".join(lines)))
         self.assertEqual(data["deadlocked"], [1, 2, 3, 4])
         self.assertEqual(
             data["wait_for"]["edges"],

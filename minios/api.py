@@ -25,7 +25,7 @@ from .shell import (
 HOST = "127.0.0.1"
 LOCAL_NAMES = ("127.0.0.1", "localhost")
 DEFAULT_PORT = 8765
-VERSION = "1.3"
+VERSION = "1.4"
 MAX_BODY_BYTES = 1_000_000
 QUANTA = [1, 2, 4, 8, 16]
 DIST = Path(__file__).resolve().parent.parent / "gui" / "dist"
@@ -214,7 +214,13 @@ def post_detect(shell, body):
     else:
         state = banker.parse_detect(matrix_text(body, "request"))
     result = banker.detect(state)
-    return {"deadlocked": result.deadlocked, "wait_for": {"edges": result.edges}}
+    return {
+        "deadlocked": result.deadlocked,
+        "wait_for": {"edges": result.edges},
+        "order": result.order,
+        "processes": len(state.allocation),
+        "text": banker.format_detect(result),
+    }
 
 
 def memory_data(shell):

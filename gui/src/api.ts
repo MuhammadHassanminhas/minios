@@ -111,6 +111,9 @@ export type DetectRequest =
 export interface DetectResult {
   deadlocked: number[];
   wait_for: { edges: [number, number][] };
+  order: number[];
+  processes: number;
+  text: string;
 }
 
 export interface MemoryMap {
