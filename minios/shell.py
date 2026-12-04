@@ -178,6 +178,7 @@ class Shell:
             "bankers", "bankers <file>", "load a Banker's file and check safety", self.cmd_bankers
         )
         self.register("request", REQUEST_USAGE, "request resources for a process", self.cmd_request)
+        self.register("detect", "detect <file>", "find deadlocked processes in a file", self.cmd_detect)
         self.register("mem", MEM_USAGE, "show the memory map or create memory", self.cmd_mem)
         self.register(
             "malloc", "malloc <pid> <size> <fit>", "allocate a block (first best worst)", self.cmd_malloc
@@ -336,6 +337,10 @@ class Shell:
         expect_args(args, 1, "bankers <file>")
         self.banker = banker.load_bankers(args[0])
         return banker.format_need(self.banker) + "\n" + banker.format_safe(banker.safety(self.banker))
+
+    def cmd_detect(self, args):
+        expect_args(args, 1, "detect <file>")
+        return banker.format_detect(banker.detect(banker.load_detect(args[0])))
 
     def cmd_request(self, args):
         if len(args) < 2:

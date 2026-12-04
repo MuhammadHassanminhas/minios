@@ -17,6 +17,20 @@ class BankerState:
     max: list
 
 
+@dataclass
+class DetectState:
+    available: list
+    allocation: list
+    request: list
+
+
+@dataclass(frozen=True)
+class DetectResult:
+    deadlocked: list
+    order: list
+    edges: list
+
+
 @dataclass(frozen=True)
 class SafetyStep:
     pid: int
@@ -149,11 +163,11 @@ def expect_word(lines, index, word):
         raise MiniOSError(E05, f"line {number}: expected '{word}', got '{shown}'")
 
 
-def split_sections(lines):
+def split_sections(lines, word="max"):
     expect_word(lines, 1, "allocation")
-    ends = [i for i, (_, words) in enumerate(lines) if i > 1 and words == ["max"]]
+    ends = [i for i, (_, words) in enumerate(lines) if i > 1 and words == [word]]
     if not ends:
-        raise MiniOSError(E05, "unexpected end of file, expected 'max'")
+        raise MiniOSError(E05, f"unexpected end of file, expected '{word}'")
     return lines[2 : ends[0]], lines[ends[0] + 1 :]
 
 
@@ -190,12 +204,75 @@ def parse_bankers(text):
     )
 
 
-def load_bankers(path):
+def read_text(path):
     try:
-        text = Path(path).read_text(encoding="utf-8-sig")
+        return Path(path).read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError):
         raise MiniOSError(E04, f"cannot open '{path}'") from None
-    return parse_bankers(text)
+
+
+def load_bankers(path):
+    return parse_bankers(read_text(path))
+
+
+def parse_detect(text):
+    lines = numbered_lines(text)
+    available = parse_available(lines)
+    allocation_lines, request_lines = split_sections(lines, "request")
+    allocation = parse_rows(allocation_lines, len(available), "allocation")
+    requests = parse_rows(request_lines, len(available), "request")
+    if len(requests) != len(allocation):
+        raise MiniOSError(
+            E05, f"request has {len(requests)} rows, allocation has {len(allocation)}"
+        )
+    return DetectState(
+        available, [row for _, row in allocation], [row for _, row in requests]
+    )
+
+
+def load_detect(path):
+    return parse_detect(read_text(path))
+
+
+def waits_for(state, waiter, holder, work):
+    pairs = zip(state.request[waiter], work, state.allocation[holder])
+    return any(asked > free and held > 0 for asked, free, held in pairs)
+
+
+def wait_for_edges(state, deadlocked, work):
+    return [
+        (waiter, holder)
+        for waiter in deadlocked
+        for holder in deadlocked
+        if waiter != holder and waits_for(state, waiter, holder, work)
+    ]
+
+
+def detect(state):
+    work = list(state.available)
+    finished = [not any(row) for row in state.allocation]
+    order = [pid for pid, done in enumerate(finished) if done]
+    pid = next_finisher(state.request, work, finished)
+    while pid is not None:
+        work = [free + held for free, held in zip(work, state.allocation[pid])]
+        finished[pid] = True
+        order.append(pid)
+        pid = next_finisher(state.request, work, finished)
+    deadlocked = [pid for pid, done in enumerate(finished) if not done]
+    edges = wait_for_edges(state, deadlocked, work)
+    return DetectResult(deadlocked, [] if deadlocked else order, edges)
+
+
+def process_names(pids):
+    return ",".join(f"P{pid}" for pid in pids)
+
+
+def format_detect(result):
+    if not result.deadlocked:
+        return "NO DEADLOCK: " + process_names(result.order)
+    lines = ["DEADLOCKED: " + process_names(result.deadlocked)]
+    lines += [f"P{waiter} -> P{holder}" for waiter, holder in result.edges]
+    return "\n".join(lines)
 
 
 def format_need(state):

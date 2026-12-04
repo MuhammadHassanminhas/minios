@@ -21,6 +21,7 @@ HELP_BLOCK = (
     "sync <problem> [threads] [seconds]  - run a real multithreaded demo\n"
     "bankers <file>  - load a Banker's file and check safety\n"
     "request <pid> <r1> <r2> ...  - request resources for a process\n"
+    "detect <file>  - find deadlocked processes in a file\n"
     "mem [init <size>]  - show the memory map or create memory\n"
     "malloc <pid> <size> <fit>  - allocate a block (first best worst)\n"
     "free <pid>  - release a process's block\n"

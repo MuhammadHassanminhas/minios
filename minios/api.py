@@ -156,14 +156,14 @@ def state_data(state):
     return dict(asdict(state), need=banker.need_matrix(state))
 
 
-def matrix_text(body):
-    available, allocation, maximum = (field(body, key) for key in ("available", "allocation", "max"))
-    tables = (available, allocation, maximum)
+def matrix_text(body, last="max"):
+    available, allocation, other = (field(body, key) for key in ("available", "allocation", last))
+    tables = (available, allocation, other)
     if not all(isinstance(table, list) for table in tables) or not all(
-        isinstance(row, list) for row in (*allocation, *maximum)
+        isinstance(row, list) for row in (*allocation, *other)
     ):
-        raise MiniOSError(E03, "available, allocation and max must be lists of numbers")
-    rows = [["available", *available], ["allocation"], *allocation, ["max"], *maximum]
+        raise MiniOSError(E03, f"available, allocation and {last} must be lists of numbers")
+    rows = [["available", *available], ["allocation"], *allocation, [last], *other]
     return "\n".join(" ".join(str(value) for value in row) for row in rows)
 
 
@@ -189,6 +189,15 @@ def post_request(shell, body):
     state = banker_state(shell)
     result = banker.request(state, pid, vector)
     return {"verdict": result.verdict, "state": state_data(state)}
+
+
+def post_detect(shell, body):
+    if "path" in body:
+        state = banker.load_detect(str(body["path"]))
+    else:
+        state = banker.parse_detect(matrix_text(body, "request"))
+    result = banker.detect(state)
+    return {"deadlocked": result.deadlocked, "wait_for": {"edges": result.edges}}
 
 
 def memory_data(shell):
@@ -257,6 +266,7 @@ ROUTES = {
     ("POST", "/api/advise"): post_advise,
     ("POST", "/api/bankers"): post_bankers,
     ("POST", "/api/request"): post_request,
+    ("POST", "/api/detect"): post_detect,
     ("GET", "/api/mem"): get_mem,
     ("POST", "/api/mem/init"): post_mem_init,
     ("POST", "/api/malloc"): post_malloc,

@@ -7,7 +7,7 @@ from pathlib import Path
 from tests.test_entry import run_minios
 
 NUMBERS = ["0", "1", "2", "3", "4", "5", "7", "9", "100", "4096", "9000", "-1", "x", "1.5", "", "99999999999999999999"]
-FILES = ["workloads/sample.csv", "workloads/starve.csv", "workloads/bankers.txt", "nofile.csv", "workloads/bad_empty.csv"]
+FILES = ["workloads/sample.csv", "workloads/starve.csv", "workloads/bankers.txt", "workloads/detect.txt", "workloads/detect_deadlock.txt", "nofile.csv", "workloads/bad_empty.csv"]
 WORDS = {
     "help": [[], ["x"]],
     "load": [["F"], [], ["F", "F"]],
@@ -28,6 +28,7 @@ WORDS = {
     "pagetable": [["N", "N", "N", "N"], ["N"]],
     "translate": [["N", "N"], ["N"]],
     "tlb": [["N", "N", "N", "N"], ["N", "N"], ["N"]],
+    "detect": [["F"], [], ["F", "N"]],
     "pagerep": [["fifo", "N", "N", "N"], ["all", "N", "N"], ["lru", "N"], ["opt", "N", "N", "N"], ["lifo", "N", "N"]],
     "advise": [["F"], []],
     "shed": [[]],
@@ -55,6 +56,9 @@ KNOWN = [
     r"P\d+( \d+)+",
     r"SAFE: <P\d+(,P\d+)*>",
     r"UNSAFE",
+    r"NO DEADLOCK: (P\d+(,P\d+)*)?",
+    r"DEADLOCKED: P\d+(,P\d+)*",
+    r"P\d+ -> P\d+",
     r"GRANTED|DENIED \((exceeds need|insufficient available|unsafe state)\)",
     r"MEMORY \d+ KB",
     r"(ALLOCATED|FREED) P\d+ \[\d+-\d+\]",
@@ -136,8 +140,8 @@ class FuzzTest(unittest.TestCase):
         self.check_run(2)
 
     def test_generator_reaches_success_lines(self):
-        output = "\n".join(self.check_run(3))
-        for form in ("LOADED", "GANTT", "SAFE", "MEMORY", "PAGESIZE", "PROFILE", "MEALS"):
+        output = "\n".join(self.check_run(4))
+        for form in ("LOADED", "GANTT", "SAFE", "MEMORY", "PAGESIZE", "PROFILE", "MEALS", "DEADLOCK"):
             self.assertIn(form, output)
 
     def test_pattern_rejects_unknown_lines(self):

@@ -50,6 +50,7 @@ Type `help` in the shell for the same list. Process ids in `bankers`/`request` s
 | `sync readers-writers [threads] [seconds]` | readers share, a writer is alone; writer priority (a waiting writer blocks new readers), live log, `RW: reads= writes= max_readers=` |
 | `bankers <file>` | load available/allocation/max, print the Need matrix and `SAFE: <...>` or `UNSAFE` |
 | `request <pid> <r1> <r2> ...` | resource-request algorithm: `GRANTED` or `DENIED (...)` |
+| `detect <file>` | deadlock detection on available/allocation/request: `NO DEADLOCK: ...`, or `DEADLOCKED: ...` and one wait-for edge per line |
 | `mem init <size>` | create contiguous memory of `<size>` KB |
 | `malloc <pid> <size> <first\|best\|worst>` | allocate one block for a process |
 | `free <pid>` | release the block; neighbouring holes merge |
@@ -165,5 +166,4 @@ Git history shows the author of every commit.
   updates on CPython 3.10–3.14 in our measurements, because the interpreter switches threads only at certain points.
 - `probe` works only on Linux; its numbers depend on the machine and load at the time of the run. `--policy rr`
   needs root (or `ulimit -r` > 0); without it the probe stops with `ERR E11` before any workload runs and writes no files.
-- Not implemented yet: `detect`.
 - `gui` serves only the JSON API (`/api/...`) so far; the browser page itself comes later.

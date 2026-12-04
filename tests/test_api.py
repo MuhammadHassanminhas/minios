@@ -223,6 +223,24 @@ class BankerMemoryApiTest(ApiCase):
         self.ok("/api/shell", {"line": "reset"})
         self.assertIsNone(self.server.shell.banker)
 
+    def test_detect_by_path_and_by_matrices(self):
+        clear = self.ok("/api/detect", {"path": str(ROOT / "workloads" / "detect.txt")})
+        self.assertEqual((clear["deadlocked"], clear["wait_for"]), ([], {"edges": []}))
+        body = {
+            "available": [0, 0, 0],
+            "allocation": [[0, 1, 0], [2, 0, 0], [3, 0, 3], [2, 1, 1], [0, 0, 2]],
+            "request": [[0, 0, 0], [2, 0, 2], [0, 0, 1], [1, 0, 0], [0, 0, 2]],
+        }
+        data = self.ok("/api/detect", body)
+        self.assertEqual(data["deadlocked"], [1, 2, 3, 4])
+        self.assertEqual(
+            data["wait_for"]["edges"],
+            [[1, 2], [1, 3], [1, 4], [2, 3], [2, 4], [3, 1], [3, 2], [4, 2], [4, 3]],
+        )
+        self.assertIsNone(self.server.shell.banker)
+        self.assertEqual(self.error("/api/detect", dict(body, request=5))[:2], (400, "E03"))
+        self.assertEqual(self.error("/api/detect", {"path": "nofile.txt"})[:2], (400, "E04"))
+
     def test_memory_map_and_errors(self):
         self.assertEqual(self.error("/api/mem")[:2], (400, "E06"))
         self.ok("/api/mem/init", {"kb": 1000})
