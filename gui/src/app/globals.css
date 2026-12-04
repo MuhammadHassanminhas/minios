@@ -138,9 +138,9 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
-  input,
-  select,
-  textarea {
+  input:not([data-slot]),
+  select:not([data-slot]),
+  textarea:not([data-slot]) {
     border: 1px solid var(--input);
     accent-color: var(--ring);
     max-width: 100%;
