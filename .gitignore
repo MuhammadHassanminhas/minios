@@ -11,3 +11,6 @@ gui/dist/
 .vscode/
 .idea/
 .DS_Store
+gui/.next/
+gui/next-env.d.ts
+gui/*.tsbuildinfo
