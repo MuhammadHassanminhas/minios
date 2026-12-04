@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api, ApiError, type ScheduleResult } from "@/lib/api";
-import Gantt from "./Gantt";
+import { GanttView } from "@/components/gantt/gantt-view";
 
 const ALGORITHMS = ["fcfs", "sjf", "srtf", "rr", "priority", "mlfq"];
 const COLUMNS = ["CT", "TAT", "WT", "RT"] as const;
@@ -125,7 +125,11 @@ export default function Scheduler() {
       )}
       {result && (
         <>
-          <Gantt segments={result.gantt} />
+          <GanttView
+            key={result.text}
+            runs={[{ id: "run", label: result.quantum === null ? result.algo : `${result.algo} ${result.quantum}`, segments: result.gantt }]}
+            mark
+          />
           <Metrics result={result} />
         </>
       )}
