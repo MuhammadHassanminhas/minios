@@ -124,6 +124,9 @@
   * {
     @apply border-border;
   }
+  html {
+    scrollbar-color: var(--input) transparent;
+  }
   body {
     @apply bg-background font-sans text-sm text-foreground antialiased;
   }
