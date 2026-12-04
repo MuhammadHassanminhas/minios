@@ -173,6 +173,7 @@ minios> gui
 `gui [port]` (default 8765) serves the built page and the JSON API on 127.0.0.1 only. The page and the REPL share one
 session. The Scheduler panel runs one algorithm on the loaded processes and draws the Gantt chart and the metrics
 table. The Advisor panel shows the `advise` ranking for a workload file or the loaded processes.
+The Overview panel shows the process table and the transition log, and can load, spawn, kill and reset.
 It has a light theme (default) and a dark theme.
 
 ## Known limitations
@@ -182,4 +183,4 @@ It has a light theme (default) and a dark theme.
   updates on CPython 3.10–3.14 in our measurements, because the interpreter switches threads only at certain points.
 - `probe` works only on Linux; its numbers depend on the machine and load at the time of the run. `--policy rr`
   needs root (or `ulimit -r` > 0); without it the probe stops with `ERR E11` before any workload runs and writes no files.
-- Only the Terminal, Scheduler and Advisor panels of the GUI work so far; the other panels are placeholders. Live `sync` logs and `--animate` replays started from the panel print in the shell that runs `gui`; the panel shows the command's returned output.
+- Only the Terminal, Scheduler, Advisor and Overview panels of the GUI work so far; the other panels are placeholders. Live `sync` logs and `--animate` replays started from the panel print in the shell that runs `gui`; the panel shows the command's returned output.

@@ -166,9 +166,9 @@ export const api = {
   health: () => call<{ ok: boolean; python: string }>("health"),
   processes: () => call<{ processes: Pcb[] }>("processes"),
   load: (source: FileOrText) => call<{ processes: Pcb[] }>("load", source),
-  spawn: (proc: { name: string; arrival: number; burst: number; priority: number }) =>
+  spawn: (proc: { name: string; arrival: number | string; burst: number | string; priority: number | string }) =>
     call<{ process: Pcb }>("spawn", proc),
-  kill: (pid: number) => call<{ process: Pcb }>("kill", { pid }),
+  kill: (pid: number | string) => call<{ process: Pcb }>("kill", { pid }),
   reset: () => call<{ ok: boolean }>("reset", {}),
   log: () => call<{ transitions: Transition[] }>("log"),
   sched: (request: SchedRequest) => call<ScheduleResult>("sched", request),
