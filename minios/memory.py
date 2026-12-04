@@ -191,33 +191,6 @@ class PageFaults:
     faults: int
 
 
-def fifo_faults(frames, refs):
-    resident = []
-    faults = 0
-    for page in refs:
-        if page in resident:
-            continue
-        faults += 1
-        if len(resident) == frames:
-            resident.pop(0)
-        resident.append(page)
-    return faults
-
-
-def lru_faults(frames, refs):
-    resident = []
-    faults = 0
-    for page in refs:
-        if page in resident:
-            resident.remove(page)
-        else:
-            faults += 1
-            if len(resident) == frames:
-                resident.pop(0)
-        resident.append(page)
-    return faults
-
-
 def next_use(page, future):
     return future.index(page) if page in future else len(future)
 
@@ -226,20 +199,48 @@ def opt_victim(resident, future):
     return max(resident, key=lambda page: (next_use(page, future), -page))
 
 
-def opt_faults(frames, refs):
+def page_steps(algo, frames, refs):
+    # Lecture 13 (ch. 9.4): page replacement — one stepper for FIFO, LRU and OPT
     resident = []
-    faults = 0
     for index, page in enumerate(refs):
         if page in resident:
+            if algo == "lru":
+                resident.remove(page)
+                resident.append(page)
+            yield False, None
             continue
-        faults += 1
+        victim = None
         if len(resident) == frames:
-            resident.remove(opt_victim(resident, refs[index + 1 :]))
+            victim = opt_victim(resident, refs[index + 1 :]) if algo == "opt" else resident[0]
+            resident.remove(victim)
         resident.append(page)
-    return faults
+        yield True, victim
 
 
-PAGEREP_COUNTERS = {"fifo": fifo_faults, "lru": lru_faults, "opt": opt_faults}
+def count_faults(algo, frames, refs):
+    return sum(fault for fault, _ in page_steps(algo, frames, refs))
+
+
+def fifo_faults(frames, refs):
+    return count_faults("fifo", frames, refs)
+
+
+def lru_faults(frames, refs):
+    return count_faults("lru", frames, refs)
+
+
+def opt_faults(frames, refs):
+    return count_faults("opt", frames, refs)
+
+
+def frames_over_time(algo, frames, refs):
+    slots = [None] * frames
+    columns = []
+    for page, (fault, victim) in zip(refs, page_steps(algo, frames, refs)):
+        if fault:
+            slots[slots.index(victim)] = page
+        columns.append(list(slots))
+    return columns
 
 
 def check_pagerep_algo(algo):
@@ -255,7 +256,7 @@ def pagerep(algo, frames, refs):
         raise MiniOSError(E03, "reference string needs at least one page")
     for page in refs:
         check_int("page", page, 0)
-    return [PageFaults(name, frames, PAGEREP_COUNTERS[name](frames, list(refs))) for name in names]
+    return [PageFaults(name, frames, count_faults(name, frames, list(refs))) for name in names]
 
 
 def format_pagerep(results):

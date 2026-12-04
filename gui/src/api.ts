@@ -191,12 +191,12 @@ export const api = {
     call<{ verdict: string; state: BankerState }>("request", { pid, request }),
   detect: (source: DetectRequest) => call<DetectResult>("detect", source),
   mem: () => call<MemoryMap>("mem"),
-  memInit: (kb: number) => call<MemoryMap>("mem/init", { kb }),
-  malloc: (pid: number, kb: number, fit: string) => call<MemoryMap>("malloc", { pid, kb, fit }),
-  free: (pid: number) => call<MemoryMap>("free", { pid }),
-  translate: (request: { pagesize: number; table: number[]; pid: number; logical: number }) =>
+  memInit: (kb: number | string) => call<MemoryMap>("mem/init", { kb }),
+  malloc: (pid: number | string, kb: number | string, fit: string) => call<MemoryMap>("malloc", { pid, kb, fit }),
+  free: (pid: number | string) => call<MemoryMap>("free", { pid }),
+  translate: (request: { pagesize: number | string; table: (number | string)[]; pid?: number; logical: number | string }) =>
     call<Translation>("translate", request),
-  pagerep: (request: { algos: string[]; frames: number; refs: number[] }) =>
+  pagerep: (request: { algos: string[]; frames: number | string; refs: (number | string)[] }) =>
     call<PageReplacement>("pagerep", request),
   probe: () => call<{ rows: Record<string, string>[]; system: string }>("probe"),
   bench: () => call<{ rows: Record<string, string>[] }>("bench"),

@@ -25,8 +25,9 @@ from .shell import (
 HOST = "127.0.0.1"
 LOCAL_NAMES = ("127.0.0.1", "localhost")
 DEFAULT_PORT = 8765
-VERSION = "1.4"
+VERSION = "1.5"
 MAX_BODY_BYTES = 1_000_000
+MAX_FRAME_CELLS = 100_000
 QUANTA = [1, 2, 4, 8, 16]
 DIST = Path(__file__).resolve().parent.parent / "gui" / "dist"
 NOT_BUILT = "gui/dist not built (run: cd gui && npm ci && npm run build)"
@@ -233,12 +234,12 @@ def get_mem(shell, body):
 
 
 def post_mem_init(shell, body):
-    shell.memory = memory.ContiguousMemory(int_field(body, "kb", 1))
+    shell.memory = memory.ContiguousMemory(parse_int("memory size", str(field(body, "kb")), 1))
     return memory_data(shell)
 
 
 def post_malloc(shell, body):
-    pid, size = int_field(body, "pid", 0), int_field(body, "kb", 1)
+    pid, size = int_field(body, "pid", 0), parse_int("size", str(field(body, "kb")), 1)
     memory.require_memory(shell.memory).malloc(pid, size, str(field(body, "fit")))
     return memory_data(shell)
 
@@ -246,6 +247,38 @@ def post_malloc(shell, body):
 def post_free(shell, body):
     memory.require_memory(shell.memory).free(int_field(body, "pid", 0))
     return memory_data(shell)
+
+
+def list_field(body, name):
+    value = field(body, name)
+    if not isinstance(value, list):
+        raise MiniOSError(E03, f"{name} must be a list")
+    return value
+
+
+def post_translate(shell, body):
+    paging = memory.Paging()
+    paging.set_table(0, list_field(body, "table"))
+    result = memory.translate(field(body, "pagesize"), paging.tables[0], field(body, "logical"))
+    return dict(asdict(result), text=memory.format_translation(result))
+
+
+def post_pagerep(shell, body):
+    # Lecture 13 (ch. 9.4): page replacement — fault counts and the frame contents after every reference
+    algos = list_field(body, "algos")
+    if not 0 < len(algos) <= len(memory.PAGEREP_ALGORITHMS):
+        raise MiniOSError(E03, f"algos must name 1 to {len(memory.PAGEREP_ALGORITHMS)} algorithms")
+    names = [name for algo in algos for name in memory.check_pagerep_algo(str(algo))]
+    frames = int_field(body, "frames", 1)
+    refs = list_field(body, "refs")
+    counted = [memory.pagerep(name, frames, refs)[0] for name in names]
+    if frames * len(refs) > MAX_FRAME_CELLS:
+        raise MiniOSError(E03, f"frames x references must be at most {MAX_FRAME_CELLS}")
+    results = [
+        {"algo": one.algo, "faults": one.faults, "frames_over_time": memory.frames_over_time(one.algo, frames, refs)}
+        for one in counted
+    ]
+    return {"results": results}
 
 
 def read_result(path):
@@ -294,6 +327,8 @@ ROUTES = {
     ("POST", "/api/mem/init"): post_mem_init,
     ("POST", "/api/malloc"): post_malloc,
     ("POST", "/api/free"): post_free,
+    ("POST", "/api/translate"): post_translate,
+    ("POST", "/api/pagerep"): post_pagerep,
     ("GET", "/api/probe"): get_probe,
     ("GET", "/api/bench"): get_bench,
     ("POST", "/api/shell"): post_shell,

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Advisor from "./Advisor";
 import Deadlock from "./Deadlock";
 import { PANELS } from "./panels";
+import Memory from "./Memory";
 import Overview from "./Overview";
 import Scheduler from "./Scheduler";
 import StatusBar from "./StatusBar";
@@ -67,7 +68,10 @@ export default function App() {
           <div hidden={panel.id !== "deadlock"}>
             <Deadlock />
           </div>
-          {!["terminal", "scheduler", "advisor", "overview", "sync", "deadlock"].includes(panel.id) && (
+          <div hidden={panel.id !== "memory"}>
+            <Memory active={panel.id === "memory"} />
+          </div>
+          {!["terminal", "scheduler", "advisor", "overview", "sync", "deadlock", "memory"].includes(panel.id) && (
             <p className="mt-2 text-sm text-muted">This panel is not built yet (task {panel.task}).</p>
           )}
         </main>
