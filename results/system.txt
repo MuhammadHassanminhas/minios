@@ -3,27 +3,27 @@ $ uname -r
 
 $ ps -eo pid,ni,pri,stat,comm   (rows of this experiment only)
     PID  NI PRI STAT COMMAND
- 138344   0  19 S    python3
- 138345   0  19 S    python3
- 138347   5  14 SN   python3
- 138348  10   9 SN   python3
- 138377   0  19 S    python3
- 138393   5  14 SN   python3
- 138394  10   9 SN   python3
+ 459679   0  19 Ss   python3
+ 459680   0  19 S    python3
+ 459682   5  14 SN   python3
+ 459699  10   9 SN   python3
+ 459727   0  19 S    python3
+ 459728   5  14 SN   python3
+ 459729  10   9 SN   python3
 
-$ pstree -p 138344
-python3(138344)-+-pstree(138397)
-                |-python3(138345)
-                |-python3(138347)
-                |-python3(138348)
-                |-python3(138377)
-                |-python3(138393)
-                `-python3(138394)
+$ pstree -p 459679
+python3(459679)-+-pstree(459732)
+                |-python3(459680)
+                |-python3(459682)
+                |-python3(459699)
+                |-python3(459727)
+                |-python3(459728)
+                `-python3(459729)
 
 $ grep Cpus_allowed_list /proc/<child pid>/status
-138345: Cpus_allowed_list: 0
-138347: Cpus_allowed_list: 0
-138348: Cpus_allowed_list: 0
-138377: Cpus_allowed_list: 0
-138393: Cpus_allowed_list: 0
-138394: Cpus_allowed_list: 0
+459680: Cpus_allowed_list: 0
+459682: Cpus_allowed_list: 0
+459699: Cpus_allowed_list: 0
+459727: Cpus_allowed_list: 0
+459728: Cpus_allowed_list: 0
+459729: Cpus_allowed_list: 0
