@@ -1,5 +1,12 @@
+"use client";
+
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { api, ApiError } from "@/lib/api";
+import { Eraser } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { api } from "@/lib/api";
+import { errorText } from "@/lib/errors";
 
 interface Block {
   id: number;
@@ -25,7 +32,7 @@ export default function Terminal({ active }: { active: boolean }) {
   const queue = useRef<Promise<void>>(Promise.resolve());
   const nextId = useRef(0);
   const input = useRef<HTMLInputElement>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (active) {
@@ -34,11 +41,19 @@ export default function Terminal({ active }: { active: boolean }) {
   }, [active]);
 
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "nearest" });
+    const box = scroller.current;
+    if (box) {
+      box.scrollTop = box.scrollHeight;
+    }
   }, [blocks]);
 
   function update(id: number, change: Partial<Block>) {
     setBlocks((old) => old.map((block) => (block.id === id ? { ...block, ...change } : block)));
+  }
+
+  function clear() {
+    setBlocks([]);
+    input.current?.focus();
   }
 
   function submit(event: FormEvent) {
@@ -56,12 +71,17 @@ export default function Terminal({ active }: { active: boolean }) {
       try {
         update(id, { output: (await api.shell(sent)).output });
       } catch (error) {
-        update(id, { problem: error instanceof ApiError ? `ERR ${error.code}: ${error.message}` : "not connected" });
+        update(id, { problem: errorText(error) });
       }
     });
   }
 
-  function recall(event: KeyboardEvent<HTMLInputElement>) {
+  function keys(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.ctrlKey && event.key.toLowerCase() === "l") {
+      event.preventDefault();
+      clear();
+      return;
+    }
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") {
       return;
     }
@@ -72,14 +92,22 @@ export default function Terminal({ active }: { active: boolean }) {
   }
 
   return (
-    <div className="mt-4 flex flex-col gap-3">
-      <div role="log" aria-label="Terminal output" className="max-h-[60vh] overflow-auto rounded border border-line p-3 [scrollbar-color:var(--line)_var(--page)]">
-        {blocks.length === 0 && <p className="text-sm text-muted-foreground">Type a command, for example help.</p>}
+    <div className="flex h-[calc(100svh-7rem)] min-h-80 md:h-[calc(100svh-8rem)] flex-col overflow-hidden rounded-lg border bg-card font-mono text-[13px] leading-5">
+      <div
+        ref={scroller}
+        role="log"
+        aria-label="Terminal output"
+        className="min-h-0 flex-1 overflow-auto p-3 [scrollbar-color:var(--border)_transparent]"
+      >
+        {blocks.length === 0 && <p className="font-sans text-muted-foreground">Type help to list commands.</p>}
         {blocks.map((block) => (
-          <section key={block.id} className="mb-3 font-mono text-sm">
-            <h3 className="font-semibold whitespace-pre-wrap">minios&gt; {block.line}</h3>
+          <section key={block.id} className="mb-3 last:mb-0">
+            <h3 className="font-medium whitespace-pre-wrap">
+              <span className="text-muted-foreground">minios&gt; </span>
+              {block.line}
+            </h3>
             {block.output !== null && (
-              <pre data-output>
+              <pre data-output className="font-mono whitespace-pre">
                 <Output text={block.output} />
               </pre>
             )}
@@ -88,22 +116,33 @@ export default function Terminal({ active }: { active: boolean }) {
             )}
           </section>
         ))}
-        <div ref={end} />
       </div>
-      <form onSubmit={submit} className="flex gap-2">
+      <form onSubmit={submit} className="flex items-center gap-2 border-t bg-muted/40 py-1.5 pr-1.5 pl-3">
+        <label htmlFor="terminal-command" className="shrink-0 text-muted-foreground">
+          minios&gt;
+        </label>
         <input
+          id="terminal-command"
           ref={input}
           aria-label="Command"
           value={line}
           onChange={(event) => setLine(event.target.value)}
-          onKeyDown={recall}
+          onKeyDown={keys}
           autoComplete="off"
           spellCheck={false}
-          className="min-w-0 flex-1 rounded border border-line bg-page px-3 py-1 font-mono text-sm"
+          className="h-8 min-w-0 flex-1 rounded-md border-input bg-background px-2"
         />
-        <button type="button" onClick={() => setBlocks([])} className="rounded border border-line px-3 py-1 text-sm">
-          Clear
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button type="button" variant="ghost" size="sm" onClick={clear} className="font-sans">
+              <Eraser aria-hidden />
+              Clear
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            <Kbd>Ctrl L</Kbd>
+          </TooltipContent>
+        </Tooltip>
       </form>
     </div>
   );
