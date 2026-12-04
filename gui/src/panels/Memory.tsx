@@ -1,5 +1,10 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { api, ApiError, type MemoryMap, type PageReplacement, type Translation } from "@/lib/api";
+"use client";
+
+import { useState, type FormEvent, type ReactNode } from "react";
+import { api, ApiError, type PageReplacement } from "@/lib/api";
+import Contiguous from "./memory/Contiguous";
+import Translate from "./memory/Translate";
+import { number, words } from "./memory/parse";
 
 const FIELD = "rounded border border-line bg-page px-2 py-1 font-mono text-sm";
 const BUTTON = "rounded border border-line px-3 py-1";
@@ -8,17 +13,6 @@ const ALGORITHMS = ["fifo", "lru", "opt"];
 
 function describe(error: unknown) {
   return error instanceof ApiError ? `ERR ${error.code}: ${error.message}` : "not connected";
-}
-
-function words(text: string) {
-  return text
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((word) => (/^-?\d+$/.test(word) ? Number(word) : word));
-}
-
-function number(text: string) {
-  return words(text)[0] ?? "";
 }
 
 function Field(props: { label: string; value: string; onChange: (value: string) => void; wide?: boolean }) {
@@ -54,156 +48,6 @@ function Problem({ text }: { text: string }) {
       {text}
     </p>
   ) : null;
-}
-
-function owner(pid: number | null) {
-  return pid === null ? "HOLE" : `P${pid}`;
-}
-
-function Bar({ map }: { map: MemoryMap }) {
-  return (
-    <div className="overflow-x-auto pb-1">
-      <div className="flex min-w-xl">
-        {map.regions.map((region, index) => (
-          <div
-            key={region.start}
-            className="min-w-0"
-            style={{ width: `${((region.end - region.start) / map.size_kb) * 100}%` }}
-          >
-            <div
-              data-region={`${region.start}-${owner(region.pid)}-${region.end}`}
-              title={`${owner(region.pid)}: ${region.start} to ${region.end} KB`}
-              className={`overflow-hidden border border-ink py-2 text-center font-mono text-xs ${
-                region.pid === null ? "border-dashed text-muted-foreground" : "bg-subtle"
-              }`}
-            >
-              {owner(region.pid)}
-            </div>
-            <div className="flex justify-between font-mono text-xs text-muted-foreground">
-              <span>{region.start}</span>
-              {index === map.regions.length - 1 && <span>{region.end}</span>}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Contiguous({ active }: { active: boolean }) {
-  const [map, setMap] = useState<MemoryMap | null>(null);
-  const [problem, setProblem] = useState("");
-  const [size, setSize] = useState("100");
-  const [pid, setPid] = useState("1");
-  const [kb, setKb] = useState("30");
-  const [fit, setFit] = useState("first");
-
-  useEffect(() => {
-    if (active) {
-      setProblem("");
-      api.mem().then(setMap, (error) => {
-        setMap(null);
-        setProblem(error instanceof ApiError && error.code === "E06" ? "" : describe(error));
-      });
-    }
-  }, [active]);
-
-  async function apply(action: () => Promise<MemoryMap>) {
-    setProblem("");
-    try {
-      setMap(await action());
-    } catch (error) {
-      setProblem(describe(error));
-    }
-  }
-
-  return (
-    <section className="flex flex-col gap-3">
-      <h3 className="font-semibold">Contiguous allocation</h3>
-      <Form name="init" onSubmit={() => apply(() => api.memInit(number(size)))}>
-        <Field label="Size KB" value={size} onChange={setSize} />
-        <button className={BUTTON}>Init</button>
-      </Form>
-      <Form name="malloc" onSubmit={() => apply(() => api.malloc(number(pid), number(kb), fit))}>
-        <Field label="PID" value={pid} onChange={setPid} />
-        <Field label="KB" value={kb} onChange={setKb} />
-        <label className="flex items-center gap-2">
-          Fit
-          <select name="fit" value={fit} onChange={(event) => setFit(event.target.value)} className={FIELD}>
-            <option>first</option>
-            <option>best</option>
-            <option>worst</option>
-          </select>
-        </label>
-        <button className={BUTTON}>Malloc</button>
-        <button type="button" name="free" className={BUTTON} onClick={() => apply(() => api.free(number(pid)))}>
-          Free PID
-        </button>
-      </Form>
-      <Problem text={problem} />
-      {!map && <p className="text-sm text-muted-foreground">Memory is not initialised.</p>}
-      {map && (
-        <>
-          <Bar map={map} />
-          <ul className="font-mono text-sm">
-            {map.regions.map((region, index) => (
-              <li key={region.start} className="flex items-center gap-3 py-0.5">
-                <span className="w-48">{map.text.split("\n")[index]}</span>
-                {region.pid !== null && (
-                  <button type="button" className={BUTTON} onClick={() => apply(() => api.free(region.pid!))}>
-                    Free P{region.pid}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-          <p data-metric="frag" className="font-mono text-sm">
-            {map.text.split("\n").at(-1)}
-          </p>
-        </>
-      )}
-    </section>
-  );
-}
-
-function Translate() {
-  const [size, setSize] = useState("1024");
-  const [table, setTable] = useState("5 2 7");
-  const [logical, setLogical] = useState("2100");
-  const [result, setResult] = useState<(Translation & { split: string }) | null>(null);
-  const [problem, setProblem] = useState("");
-
-  async function run() {
-    setProblem("");
-    setResult(null);
-    try {
-      const request = { pagesize: number(size), table: words(table), logical: number(logical) };
-      const reply = await api.translate(request);
-      const split = `${request.logical} = page ${reply.page} × ${request.pagesize} + offset ${reply.offset}`;
-      setResult({ ...reply, split });
-    } catch (error) {
-      setProblem(describe(error));
-    }
-  }
-
-  return (
-    <section className="flex flex-col gap-3">
-      <h3 className="font-semibold">Address translation</h3>
-      <Form name="translate" onSubmit={run}>
-        <Field label="Page size" value={size} onChange={setSize} />
-        <Field label="Page table" value={table} onChange={setTable} wide />
-        <Field label="Logical address" value={logical} onChange={setLogical} />
-        <button className={BUTTON}>Translate</button>
-      </Form>
-      <Problem text={problem} />
-      {result && (
-        <div className="font-mono text-sm">
-          <p className="text-muted-foreground">{result.split}</p>
-          <p data-metric="translation">{result.text}</p>
-        </div>
-      )}
-    </section>
-  );
 }
 
 function Grid({ result, refs }: { result: PageReplacement["results"][number]; refs: (number | string)[] }) {
@@ -293,9 +137,11 @@ function Replacement() {
 
 export default function Memory({ active }: { active: boolean }) {
   return (
-    <div className="mt-4 flex flex-col gap-8">
-      <Contiguous active={active} />
-      <Translate />
+    <div className="flex flex-col gap-4">
+      <div className="grid items-start gap-4 2xl:grid-cols-2">
+        <Contiguous active={active} />
+        <Translate />
+      </div>
       <Replacement />
     </div>
   );
