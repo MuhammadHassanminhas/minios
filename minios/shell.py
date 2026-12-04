@@ -214,12 +214,18 @@ class Shell:
         except Exception as error:
             return f"ERR {E99}: internal error: {type(error).__name__}: {error}"
 
+    def execute_locked(self, line):
+        if self.gui is None:
+            return self.execute(line)
+        with self.gui.lock:
+            return self.execute(line)
+
     def run_lines(self, lines, out):
         self.emit = lambda text: out.write(text + "\n")
         for raw in lines:
             line = raw.rstrip("\r\n")
             out.write(f"{PROMPT}{line}\n")
-            text = self.execute(line)
+            text = self.execute_locked(line)
             if text:
                 out.write(text + "\n")
             if not self.running:
@@ -237,7 +243,7 @@ class Shell:
             except KeyboardInterrupt:
                 print()
                 continue
-            text = self.execute(line)
+            text = self.execute_locked(line)
             if text:
                 print(text)
 

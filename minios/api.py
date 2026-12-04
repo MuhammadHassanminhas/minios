@@ -1,10 +1,12 @@
 import csv
 import json
+import mimetypes
 import platform
 import threading
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 from . import advisor, banker, bench, memory, probe
 from .errors import E01, E02, E03, E04, E06, E99, MiniOSError
@@ -15,9 +17,12 @@ from .shell import Shell, check_length, parse_sched
 HOST = "127.0.0.1"
 LOCAL_NAMES = ("127.0.0.1", "localhost")
 DEFAULT_PORT = 8765
-VERSION = "1.0"
+VERSION = "1.2"
 MAX_BODY_BYTES = 1_000_000
 QUANTA = [1, 2, 4, 8, 16]
+DIST = Path(__file__).resolve().parent.parent / "gui" / "dist"
+NOT_BUILT = "gui/dist not built (run: cd gui && npm ci && npm run build)"
+JSON_TYPE = "application/json; charset=utf-8"
 
 
 def field(body, name):
@@ -322,17 +327,67 @@ def respond(handler, method):
         return 500, error_data(E99, f"internal error: {type(problem).__name__}: {problem}")
 
 
+def is_api(path):
+    return path == "/api" or path.startswith("/api/")
+
+
+def static_file(dist, path):
+    name = unquote(path[1:]) or "index.html"
+    try:
+        root = dist.resolve()
+        target = (root / name).resolve()
+        if target.is_relative_to(root) and target.is_file():
+            return target
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+def content_type(target):
+    if target.suffix == ".js":
+        kind = "text/javascript"
+    else:
+        kind = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+    return f"{kind}; charset=utf-8" if kind.startswith("text/") else kind
+
+
+def respond_static(handler):
+    # Lecture 4 (ch. 3): client-server communication — a read-only file request that never leaves gui/dist
+    path = handler.path.split("?", 1)[0]
+    try:
+        check_headers("GET", handler.headers)
+        target = static_file(handler.server.dist, path)
+        if target is not None:
+            return 200, target.read_bytes(), content_type(target)
+    except MiniOSError as problem:
+        return 400, error_data(problem.code, problem.message), None
+    except OSError:
+        target = None
+    missing = path == "/" and not handler.server.dist.is_dir()
+    return 404, error_data(E01, NOT_BUILT if missing else f"unknown path '{path}'"), None
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        self.send_json(*respond(self, "GET"))
+        if is_api(self.path.split("?", 1)[0]):
+            self.send_json(*respond(self, "GET"))
+            return
+        status, body, kind = respond_static(self)
+        if kind is None:
+            self.send_json(status, body)
+        else:
+            self.send_payload(status, body, kind)
 
     def do_POST(self):
         self.send_json(*respond(self, "POST"))
 
     def send_json(self, status, data):
         payload = json.dumps({"version": VERSION, **data}).encode("utf-8")
+        self.send_payload(status, payload, JSON_TYPE)
+
+    def send_payload(self, status, payload, kind):
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         self.wfile.write(payload)
@@ -347,4 +402,5 @@ def make_server(shell=None, port=DEFAULT_PORT):
     server.shell.banker = getattr(server.shell, "banker", None)
     server.shell.memory = getattr(server.shell, "memory", None)
     server.lock = threading.Lock()
+    server.dist = DIST
     return server
