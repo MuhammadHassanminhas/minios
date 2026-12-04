@@ -180,4 +180,4 @@ session. It has a light theme (default) and a dark theme.
   updates on CPython 3.10–3.14 in our measurements, because the interpreter switches threads only at certain points.
 - `probe` works only on Linux; its numbers depend on the machine and load at the time of the run. `--policy rr`
   needs root (or `ulimit -r` > 0); without it the probe stops with `ERR E11` before any workload runs and writes no files.
-- The GUI panels are placeholders so far; only the navigation, theme switch and status bar work.
+- Only the Terminal panel of the GUI works so far; the other panels are placeholders. Live `sync` logs and `--animate` replays started from the panel print in the shell that runs `gui`; the panel shows the command's returned output.

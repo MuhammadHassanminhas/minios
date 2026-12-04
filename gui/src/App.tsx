@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { PANELS } from "./panels";
 import StatusBar from "./StatusBar";
+import Terminal from "./Terminal";
 import { useTheme } from "./theme";
 
 function panelFromHash() {
@@ -41,9 +42,14 @@ export default function App() {
             ))}
           </ul>
         </nav>
-        <main className="flex-1 p-6">
+        <main className="min-w-0 flex-1 p-6">
           <h2 className="text-xl font-semibold">{panel.title}</h2>
-          <p className="mt-2 text-sm text-muted">This panel is not built yet (task {panel.task}).</p>
+          <div hidden={panel.id !== "terminal"}>
+            <Terminal active={panel.id === "terminal"} />
+          </div>
+          {panel.id !== "terminal" && (
+            <p className="mt-2 text-sm text-muted">This panel is not built yet (task {panel.task}).</p>
+          )}
         </main>
       </div>
       <StatusBar />
