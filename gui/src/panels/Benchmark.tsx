@@ -70,6 +70,7 @@ export default function Benchmark({ active }: { active: boolean }) {
             title={`summary.csv · ${data.summary.length} rows`}
             rows={data.summary}
             attributes={(row) => ({ "data-summary": `${row.workload}-${row.algo}-${row.quantum || "-"}-${row.metric}` })}
+            empty="-"
           />
         </>
       ) : null}
