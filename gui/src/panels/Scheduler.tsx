@@ -174,10 +174,10 @@ export default function Scheduler() {
         <TabsTrigger value="run">Run</TabsTrigger>
         <TabsTrigger value="compare">Compare</TabsTrigger>
       </TabsList>
-      <TabsContent value="run" forceMount className="data-[state=inactive]:hidden">
+      <TabsContent value="run" forceMount tabIndex={-1} className="data-[state=inactive]:hidden">
         <SingleRun />
       </TabsContent>
-      <TabsContent value="compare" forceMount className="data-[state=inactive]:hidden">
+      <TabsContent value="compare" forceMount tabIndex={-1} className="data-[state=inactive]:hidden">
         <Compare />
       </TabsContent>
     </Tabs>
