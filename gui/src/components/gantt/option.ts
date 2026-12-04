@@ -63,8 +63,9 @@ export function laneLayout(segments: Segment[], mode: GanttMode): Lanes {
   }
   const pids = [...names.keys()].sort((a, b) => a - b);
   const index = new Map(pids.map((pid, at) => [pid, at]));
+  const idle = segments.some((segment) => segment.pid === null) ? ["IDLE"] : [];
   return {
-    names: [...pids.map((pid) => names.get(pid) ?? String(pid)), "IDLE"],
+    names: [...pids.map((pid) => names.get(pid) ?? String(pid)), ...idle],
     of: (segment) => (segment.pid === null ? pids.length : (index.get(segment.pid) ?? 0)),
   };
 }
