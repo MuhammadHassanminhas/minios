@@ -1,5 +1,12 @@
-import { useEffect, useState } from "react";
-import { api, ApiError } from "@/lib/api";
+"use client";
+
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ProbeChart } from "@/components/charts/probe-chart";
+import { DataTable, type DataColumn, type RowAttrs } from "@/components/data-table/data-table";
+import { ErrorText, Section } from "@/components/kit/kit";
+import { Skeleton } from "@/components/ui/skeleton";
+import { api } from "@/lib/api";
+import { announce, errorText } from "@/lib/errors";
 
 export type FileRow = Record<string, string>;
 
@@ -21,8 +28,10 @@ export function useFile<T>(active: boolean, read: () => Promise<T>) {
       },
       (error) => {
         if (current) {
+          const text = errorText(error);
           setData(null);
-          setProblem(error instanceof ApiError ? `ERR ${error.code}: ${error.message}` : "not connected");
+          setProblem(text);
+          announce(text);
         }
       },
     );
@@ -34,45 +43,57 @@ export function useFile<T>(active: boolean, read: () => Promise<T>) {
   return { data, problem };
 }
 
+function isNumber(text: string) {
+  return text.trim() !== "" && !Number.isNaN(Number(text));
+}
+
+export function fileColumns(rows: FileRow[], empty = ""): DataColumn<FileRow>[] {
+  return Object.keys(rows[0] ?? {}).map((column) => ({
+    id: column,
+    header: column,
+    accessor: (row) => row[column] || empty,
+    numeric: rows.every((row) => row[column] === "" || isNumber(row[column])),
+    cellProps: () => ({ "data-cell": column }),
+  }));
+}
+
 export function FileTable({
   label,
+  title,
   rows,
+  all,
   attributes,
-  hide,
-  empty = "",
+  empty,
+  actions,
 }: {
   label: string;
+  title: string;
   rows: FileRow[];
-  attributes: (row: FileRow) => Record<string, string>;
-  hide?: (row: FileRow) => boolean;
+  all?: FileRow[];
+  attributes: (row: FileRow) => RowAttrs;
   empty?: string;
+  actions?: ReactNode;
 }) {
-  const columns = Object.keys(rows[0] ?? {});
-
+  const columns = useMemo(() => fileColumns(all ?? rows, empty), [all, rows, empty]);
   return (
-    <div className="max-h-[60vh] overflow-auto [scrollbar-color:var(--line)_var(--page)]">
-      <table aria-label={label} className="font-mono text-sm">
-        <thead className="sticky top-0 bg-subtle">
-          <tr>
-            {columns.map((column) => (
-              <th key={column} scope="col" className="border border-line px-2 py-1 text-left">
-                {column}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, index) => (
-            <tr key={index} {...attributes(row)} hidden={hide?.(row)}>
-              {columns.map((column) => (
-                <td key={column} data-cell={column} className="border border-line px-2 py-1">
-                  {row[column] || empty}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <DataTable
+      label={label}
+      title={title}
+      columns={columns}
+      data={rows}
+      rowProps={attributes}
+      maxHeight="60vh"
+      actions={actions}
+      empty="No rows"
+    />
+  );
+}
+
+export function Reading() {
+  return (
+    <div className="flex flex-col gap-2" aria-busy>
+      <Skeleton className="h-9 w-full" />
+      <Skeleton className="h-64 w-full" />
     </div>
   );
 }
@@ -81,27 +102,27 @@ export default function Probe({ active }: { active: boolean }) {
   const { data, problem } = useFile(active, api.probe);
 
   return (
-    <div className="mt-4 flex flex-col gap-4">
-      {problem && (
-        <p role="alert" className="font-mono text-sm text-bad">
-          {problem}
-        </p>
-      )}
-      {data && (
+    <div className="flex flex-col gap-4">
+      <ErrorText text={problem} className="text-sm" />
+      {data ? (
         <>
-          <p className="text-sm text-muted-foreground">results/probe.csv, {data.rows.length} rows (read only)</p>
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <ProbeChart rows={data.rows} />
+            <Section title="system.txt" flush>
+              <pre data-system className="max-h-80 overflow-auto p-3 font-mono text-xs leading-5 [scrollbar-color:var(--input)_var(--background)]">
+                {data.system}
+              </pre>
+            </Section>
+          </div>
           <FileTable
             label="Probe results"
+            title={`probe.csv · ${data.rows.length} rows`}
             rows={data.rows}
             attributes={(row) => ({ "data-probe": `${row.run}-${row.pid}` })}
           />
-          <h3 className="font-semibold">results/system.txt</h3>
-          <pre data-system className="overflow-x-auto rounded border border-line p-3 text-sm">
-            {data.system}
-          </pre>
         </>
-      )}
-      {!data && !problem && <p className="text-sm text-muted-foreground">Reading results.</p>}
+      ) : null}
+      {!data && !problem ? <Reading /> : null}
     </div>
   );
 }
