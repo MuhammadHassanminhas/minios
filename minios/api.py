@@ -2,27 +2,39 @@ import csv
 import json
 import mimetypes
 import platform
+import re
 import threading
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
-from . import advisor, banker, bench, memory, probe
-from .errors import E01, E02, E03, E04, E06, E99, MiniOSError
+from . import advisor, banker, bench, memory, probe, sync_lab
+from .errors import E01, E02, E03, E04, E06, E09, E99, MiniOSError
 from .pcb import State, parse_csv, parse_int, parse_name
 from .scheduler import format_schedule, simulate
-from .shell import Shell, check_length, parse_sched
+from .shell import (
+    SYNC_DEFAULT_THREADS,
+    SYNC_PROBLEMS,
+    Shell,
+    check_length,
+    parse_sched,
+    parse_sync_numbers,
+)
 
 HOST = "127.0.0.1"
 LOCAL_NAMES = ("127.0.0.1", "localhost")
 DEFAULT_PORT = 8765
-VERSION = "1.2"
+VERSION = "1.3"
 MAX_BODY_BYTES = 1_000_000
 QUANTA = [1, 2, 4, 8, 16]
 DIST = Path(__file__).resolve().parent.parent / "gui" / "dist"
 NOT_BUILT = "gui/dist not built (run: cd gui && npm ci && npm run build)"
 JSON_TYPE = "application/json; charset=utf-8"
+SYNC_PATH = "/api/sync/"
+STREAM_PATH = "/api/sync/stream/"
+LOG_LINE = re.compile(r"\[(\d+) ms\] (\S+) (\S+) (.*)")
+KEPT_RUNS = 8
 
 
 def field(body, name):
@@ -282,6 +294,93 @@ ROUTES = {
 }
 
 
+# Lecture 8 (ch. 5): sync lab — the same arguments and error messages as the shell's sync command
+def sync_args(problem, body):
+    if problem not in SYNC_PROBLEMS:
+        raise MiniOSError(E09, f"unknown problem '{problem}' ({' '.join(SYNC_PROBLEMS)})")
+    deadlock = body.get("deadlock", False)
+    if deadlock not in (True, False):
+        raise MiniOSError(E03, "deadlock must be true or false")
+    if deadlock and problem != "philosophers":
+        raise MiniOSError(E03, "unknown flag '--deadlock'")
+    threads, seconds = body.get("threads"), body.get("seconds")
+    if problem == "race":
+        if threads is not None or seconds is not None:
+            raise MiniOSError(E02, "usage: sync race")
+        return None, None, False
+    default = SYNC_DEFAULT_THREADS[problem]
+    extra = [str(default if threads is None else threads)]
+    extra += [] if seconds is None else [str(seconds)]
+    return (*parse_sync_numbers(extra, default), bool(deadlock))
+
+
+def sync_summary(problem, threads, seconds, deadlock, emit):
+    if problem == "race":
+        return sync_lab.format_race(sync_lab.race())
+    if problem == "bounded-buffer":
+        return sync_lab.format_buffer(sync_lab.bounded_buffer(threads, seconds, emit))
+    if problem == "readers-writers":
+        return sync_lab.format_rw(sync_lab.readers_writers(threads, seconds, emit))
+    if deadlock:
+        return sync_lab.format_deadlock(sync_lab.philosophers_deadlock(threads, seconds, emit))
+    return sync_lab.format_philosophers(sync_lab.philosophers(threads, seconds, emit))
+
+
+class SyncRun:
+    def __init__(self, run_id, problem):
+        self.run_id = run_id
+        self.problem = problem
+        self.lines = []
+        self.text = None
+        self.changed = threading.Condition()
+
+    def emit(self, line):
+        with self.changed:
+            self.lines.append(line)
+            self.changed.notify_all()
+
+    def work(self, args):
+        text = f"ERR {E99}: internal error: sync run stopped"
+        try:
+            text = sync_summary(self.problem, *args, self.emit)
+        except MiniOSError as problem:
+            text = f"ERR {problem.code}: {problem.message}"
+        finally:
+            with self.changed:
+                self.text = text
+                self.changed.notify_all()
+
+    def events(self):
+        sent, text = 0, None
+        while text is None:
+            with self.changed:
+                self.changed.wait_for(lambda: len(self.lines) > sent or self.text is not None)
+                fresh, text = self.lines[sent:], self.text
+            sent += len(fresh)
+            for line in fresh:
+                t_ms, thread, kind, detail = LOG_LINE.fullmatch(line).groups()
+                yield "log", {"t_ms": int(t_ms), "thread": thread, "kind": kind, "detail": detail, "line": line}
+        yield "done", {"problem": self.problem, "text": text}
+
+
+class SyncRuns:
+    def __init__(self):
+        self.runs = {}
+        self.count = 0
+        self.latest = None
+
+    def start(self, problem, body):
+        args = sync_args(problem, body)
+        if self.latest is not None and self.latest.text is None:
+            raise MiniOSError(E03, f"sync run {self.latest.run_id} still running")
+        self.count += 1
+        self.latest = SyncRun(str(self.count), problem)
+        self.runs[self.latest.run_id] = self.latest
+        self.runs.pop(str(self.count - KEPT_RUNS), None)
+        threading.Thread(target=self.latest.work, args=(args,), daemon=True).start()
+        return {"run_id": self.latest.run_id}
+
+
 def error_data(code, message):
     return {"error": {"code": code, "message": message}}
 
@@ -314,6 +413,9 @@ def respond(handler, method):
     # Lecture 4 (ch. 3): client-server communication — one request is dispatched to the shared shell session
     path = handler.path.split("?", 1)[0]
     route = ROUTES.get((method, path))
+    if method == "POST" and path.startswith(SYNC_PATH) and "/" not in path[len(SYNC_PATH):]:
+        runs, problem = handler.server.runs, unquote(path[len(SYNC_PATH):])
+        route = lambda shell, body: runs.start(problem, body)
     try:
         check_headers(method, handler.headers)
         if route is None:
@@ -369,6 +471,9 @@ def respond_static(handler):
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path.split("?", 1)[0].startswith(STREAM_PATH):
+            self.send_stream(self.path.split("?", 1)[0])
+            return
         if is_api(self.path.split("?", 1)[0]):
             self.send_json(*respond(self, "GET"))
             return
@@ -384,6 +489,27 @@ class Handler(BaseHTTPRequestHandler):
     def send_json(self, status, data):
         payload = json.dumps({"version": VERSION, **data}).encode("utf-8")
         self.send_payload(status, payload, JSON_TYPE)
+
+    # Lecture 4 (ch. 3): client-server communication — server-sent events carry one run's log as it happens
+    def send_stream(self, path):
+        try:
+            check_headers("GET", self.headers)
+        except MiniOSError as problem:
+            self.send_json(400, error_data(problem.code, problem.message))
+            return
+        run = self.server.runs.runs.get(path[len(STREAM_PATH):])
+        if run is None:
+            self.send_json(404, error_data(E01, f"unknown path '{path}'"))
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        try:
+            for event, data in run.events():
+                self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode("utf-8"))
+        except ConnectionError:
+            self.close_connection = True
 
     def send_payload(self, status, payload, kind):
         self.send_response(status)
@@ -402,5 +528,6 @@ def make_server(shell=None, port=DEFAULT_PORT):
     server.shell.banker = getattr(server.shell, "banker", None)
     server.shell.memory = getattr(server.shell, "memory", None)
     server.lock = threading.Lock()
+    server.runs = SyncRuns()
     server.dist = DIST
     return server

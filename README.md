@@ -174,6 +174,8 @@ minios> gui
 session. The Scheduler panel runs one algorithm on the loaded processes and draws the Gantt chart and the metrics
 table. The Advisor panel shows the `advise` ranking for a workload file or the loaded processes.
 The Overview panel shows the process table and the transition log, and can load, spawn, kill and reset.
+The Sync Lab panel starts one `sync` problem and shows its log as it happens (one run at a time; leaving the
+panel stops watching, not the run).
 It has a light theme (default) and a dark theme.
 
 ## Known limitations
@@ -183,4 +185,4 @@ It has a light theme (default) and a dark theme.
   updates on CPython 3.10–3.14 in our measurements, because the interpreter switches threads only at certain points.
 - `probe` works only on Linux; its numbers depend on the machine and load at the time of the run. `--policy rr`
   needs root (or `ulimit -r` > 0); without it the probe stops with `ERR E11` before any workload runs and writes no files.
-- Only the Terminal, Scheduler, Advisor and Overview panels of the GUI work so far; the other panels are placeholders. Live `sync` logs and `--animate` replays started from the panel print in the shell that runs `gui`; the panel shows the command's returned output.
+- Only the Terminal, Scheduler, Advisor, Overview and Sync Lab panels of the GUI work so far; the other panels are placeholders. Live `sync` logs and `--animate` replays started from the panel print in the shell that runs `gui`; the panel shows the command's returned output.

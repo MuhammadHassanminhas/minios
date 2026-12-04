@@ -4,6 +4,7 @@ import { PANELS } from "./panels";
 import Overview from "./Overview";
 import Scheduler from "./Scheduler";
 import StatusBar from "./StatusBar";
+import SyncLab from "./SyncLab";
 import Terminal from "./Terminal";
 import { useTheme } from "./theme";
 
@@ -59,7 +60,10 @@ export default function App() {
           <div hidden={panel.id !== "overview"}>
             <Overview active={panel.id === "overview"} />
           </div>
-          {!["terminal", "scheduler", "advisor", "overview"].includes(panel.id) && (
+          <div hidden={panel.id !== "sync"}>
+            <SyncLab active={panel.id === "sync"} />
+          </div>
+          {!["terminal", "scheduler", "advisor", "overview", "sync"].includes(panel.id) && (
             <p className="mt-2 text-sm text-muted">This panel is not built yet (task {panel.task}).</p>
           )}
         </main>

@@ -139,6 +139,12 @@ export interface SyncEvent {
   thread: string;
   kind: string;
   detail: string;
+  line: string;
+}
+
+export interface SyncSummary {
+  problem: string;
+  text: string;
 }
 
 export class ApiError extends Error {
@@ -174,7 +180,7 @@ export const api = {
   sched: (request: SchedRequest) => call<ScheduleResult>("sched", request),
   compare: (quanta?: number[]) => call<{ results: ScheduleResult[] }>("sched/compare", { quanta }),
   advise: (source: FileOrText) => call<Advice>("advise", source),
-  syncStart: (problem: string, options: { threads: number; seconds: number; deadlock?: boolean }) =>
+  syncStart: (problem: string, options: { threads?: string | null; seconds?: string | null; deadlock?: boolean }) =>
     call<{ run_id: string }>(`sync/${problem}`, options),
   syncStream: (runId: string) => new EventSource(`/api/sync/stream/${encodeURIComponent(runId)}`),
   bankers: (source: BankersRequest) => call<BankersResult>("bankers", source),
