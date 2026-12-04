@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
+import { BenchChart } from "@/components/charts/bench-chart";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ErrorText } from "@/components/kit/kit";
 import { api } from "@/lib/api";
@@ -49,6 +50,7 @@ export default function Benchmark({ active }: { active: boolean }) {
       <ErrorText text={problem} className="text-sm" />
       {data ? (
         <>
+          <BenchChart summary={data.summary} />
           <FileTable
             label="Benchmark runs"
             title={`bench.csv · ${rows.length} of ${data.rows.length} rows`}
