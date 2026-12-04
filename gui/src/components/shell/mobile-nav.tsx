@@ -13,7 +13,7 @@ export function MobileNav({ current }: { current: Panel }) {
 
   return (
     <nav aria-label="Panels, compact" className="shrink-0 border-b md:hidden">
-      <ul className="flex gap-1 overflow-x-auto px-2 py-1.5">
+      <ul className="flex gap-1 overflow-x-auto px-2 py-1.5 [scrollbar-width:thin]">
         {PANELS.map((panel) => {
           const isActive = panel.id === current.id;
           return (
