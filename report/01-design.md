@@ -9,8 +9,8 @@ shell drives every module; the same commands run from a script file (`--script`)
 |------|------|------------------|------------|
 | `shell.py` | 4 (ch. 3) | REPL, command table, argument checks, error lines; `render.py` replays `sched --animate` | `Command` table (dict); one `Shell` holds all state |
 | `pcb.py` | 4 (ch. 3) | process table, CSV loading, `spawn`/`kill` | `PCB` dataclass, `State` enum |
-| `scheduler.py` | 7 (ch. 6) | FCFS, SJF, SRTF, Priority, RR on integer ticks | `TraceTick`, `Segment`, `Row`, `ScheduleResult` |
-| `sync_lab.py` | 8–9 (ch. 5) | real threads: race with/without lock, bounded buffer, dining philosophers | `LogEvent` log, one result class per demo |
+| `scheduler.py` | 7 (ch. 6) | FCFS, SJF, SRTF, Priority, RR, MLFQ on integer ticks | `TraceTick`, `Segment`, `Row`, `ScheduleResult` |
+| `sync_lab.py` | 8–9 (ch. 5) | real threads: race with/without lock, bounded buffer, dining philosophers, readers-writers | `LogEvent` log, one result class per demo |
 | `banker.py` | 10–11 (ch. 7) | Banker's safety check and resource requests | `BankerState` (available, allocation, max) |
 | `memory.py` | 12–13 (ch. 8) | contiguous allocation (first/best/worst fit), paging and address translation | `Region` list, `MemoryMap`, `Translation` |
 | `probe.py` | 3, 4, 7 | real Linux children, reads `/proc` | rows of `probe.csv` |
