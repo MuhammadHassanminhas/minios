@@ -73,6 +73,11 @@ export function chartHeight(lanes: number, slider = true) {
   return CHROME - (slider ? 0 : 28) + (lanes === 1 ? CPU_LANE : Math.min(lanes, MAX_LANES) * LANE);
 }
 
+function tickLabel(value: number) {
+  const whole = Math.round(value);
+  return Math.abs(value - whole) < 1e-6 ? String(whole) : "";
+}
+
 let context: CanvasRenderingContext2D | null = null;
 
 function textWidth(text: string, font: string) {
@@ -253,7 +258,7 @@ export function ganttOption(input: OptionInput): Option {
       axisLine: { show: true, lineStyle: { color: colors.border } },
       axisTick: { lineStyle: { color: colors.border } },
       splitLine: { lineStyle: { color: colors.border } },
-      axisLabel: { ...axisText, hideOverlap: true, formatter: (value: number) => String(value) },
+      axisLabel: { ...axisText, hideOverlap: true, formatter: tickLabel },
     },
     yAxis: {
       type: "category",
