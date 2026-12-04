@@ -69,8 +69,8 @@ export function laneLayout(segments: Segment[], mode: GanttMode): Lanes {
   };
 }
 
-export function chartHeight(lanes: number) {
-  return CHROME + (lanes === 1 ? CPU_LANE : Math.min(lanes, MAX_LANES) * LANE);
+export function chartHeight(lanes: number, slider = true) {
+  return CHROME - (slider ? 0 : 28) + (lanes === 1 ? CPU_LANE : Math.min(lanes, MAX_LANES) * LANE);
 }
 
 let context: CanvasRenderingContext2D | null = null;
@@ -197,10 +197,12 @@ export interface OptionInput extends SeriesInput {
   max: number;
   zoom: Zoom;
   animate: boolean;
+  slider: boolean;
 }
 
 export function ganttOption(input: OptionInput): Option {
   const { colors, lanes, max, zoom, animate } = input;
+  const bottom = input.slider ? 56 : 28;
   const scroll = lanes.names.length > MAX_LANES;
   const axisText = { color: colors.muted, fontFamily: colors.mono, fontSize: FONT };
   const handle = { color: colors.bg, borderColor: colors.input };
@@ -218,11 +220,13 @@ export function ganttOption(input: OptionInput): Option {
     emphasis: { handleStyle: { borderColor: colors.fg }, moveHandleStyle: { color: colors.fg, opacity: 1 } },
   };
   const dataZoom: DataZoomComponentOption[] = [
-    { ...slider, id: "x-slider", xAxisIndex: 0, bottom: 8, height: 16, start: zoom.x[0], end: zoom.x[1], minValueSpan: 2 },
-    { type: "inside", id: "x-inside", xAxisIndex: 0, filterMode: "weakFilter", minValueSpan: 2 },
+    { type: "inside", id: "x-inside", xAxisIndex: 0, filterMode: "weakFilter", minValueSpan: 2, start: zoom.x[0], end: zoom.x[1] },
   ];
+  if (input.slider) {
+    dataZoom.push({ ...slider, id: "x-slider", xAxisIndex: 0, bottom: 8, height: 16, minValueSpan: 2 });
+  }
   if (scroll) {
-    dataZoom.push({ ...slider, id: "y-slider", yAxisIndex: 0, right: 8, width: 12, top: 8, bottom: 56, zoomLock: true, brushSelect: false, start: zoom.y[0], end: zoom.y[1] });
+    dataZoom.push({ ...slider, id: "y-slider", yAxisIndex: 0, right: 8, width: 12, top: 8, bottom, zoomLock: true, brushSelect: false, start: zoom.y[0], end: zoom.y[1] });
   }
   return {
     animation: animate,
@@ -230,7 +234,7 @@ export function ganttOption(input: OptionInput): Option {
     animationDurationUpdate: 120,
     animationEasing: "cubicOut",
     textStyle: { fontFamily: colors.mono },
-    grid: { left: 64, right: scroll ? 32 : 16, top: 8, bottom: 56 },
+    grid: { left: 64, right: scroll ? 32 : 16, top: 8, bottom },
     tooltip: {
       confine: true,
       transitionDuration: 0,

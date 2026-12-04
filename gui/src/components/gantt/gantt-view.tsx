@@ -79,7 +79,7 @@ export function GanttView({ runs, title = "Gantt", mark, mode: first = "lanes", 
     <Section title={title} actions={actions}>
       <div className="grid gap-3">
         <ReplayBar replay={replay} reduced={reduced} />
-        {runs.map((run) => (
+        {runs.map((run, index) => (
           <div key={run.id} className="grid min-w-0 gap-2">
             {many ? <h3 className="font-mono text-xs text-muted-foreground">{run.label}</h3> : null}
             <GanttChart
@@ -92,6 +92,7 @@ export function GanttView({ runs, title = "Gantt", mark, mode: first = "lanes", 
               onHover={hovered}
               group={many ? group : undefined}
               zoomKey={zoomKey}
+              slider={index === runs.length - 1}
             />
             <SegmentTable
               segments={run.segments}

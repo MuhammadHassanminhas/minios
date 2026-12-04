@@ -30,6 +30,7 @@ export interface GanttChartProps {
   onHover?: (pid: number | null) => void;
   group?: string;
   zoomKey?: number;
+  slider?: boolean;
 }
 
 type ZoomState = { id?: string; start?: number; end?: number };
@@ -40,11 +41,11 @@ function currentZoom(chart: EChartsType, fallback: Zoom): Zoom {
     const zoom = zooms.find((item) => item.id === id);
     return zoom?.start !== undefined && zoom.end !== undefined ? [zoom.start, zoom.end] : base;
   };
-  return { x: pick("x-slider", fallback.x), y: pick("y-slider", fallback.y) };
+  return { x: pick("x-inside", fallback.x), y: pick("y-slider", fallback.y) };
 }
 
 export function GanttChart(props: GanttChartProps) {
-  const { segments, mode, label, max, until = null, highlight = null, onHover, group, zoomKey = 0 } = props;
+  const { segments, mode, label, max, until = null, highlight = null, onHover, group, zoomKey = 0, slider = true } = props;
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<EChartsType | null>(null);
   const hover = useRef(onHover);
@@ -110,10 +111,10 @@ export function GanttChart(props: GanttChartProps) {
     laneCount.current = count;
     const colors = themeColors();
     instance.setOption(
-      ganttOption({ segments, lanes, colors, until: null, highlight: null, max: end, zoom, animate: !reduced }),
+      ganttOption({ segments, lanes, colors, until: null, highlight: null, max: end, zoom, animate: !reduced, slider }),
       { notMerge: true },
     );
-  }, [segments, lanes, end, theme, reduced]);
+  }, [segments, lanes, end, theme, reduced, slider]);
 
   useEffect(() => {
     chart.current?.setOption({ series: ganttSeries({ segments, lanes, colors: themeColors(), until, highlight }) });
@@ -125,7 +126,7 @@ export function GanttChart(props: GanttChartProps) {
       return;
     }
     const base = initialZoom(laneCount.current);
-    instance.dispatchAction({ type: "dataZoom", dataZoomId: "x-slider", start: base.x[0], end: base.x[1] });
+    instance.dispatchAction({ type: "dataZoom", dataZoomId: "x-inside", start: base.x[0], end: base.x[1] });
     instance.dispatchAction({ type: "dataZoom", dataZoomId: "y-slider", start: base.y[0], end: base.y[1] });
   }, [zoomKey]);
 
@@ -135,7 +136,7 @@ export function GanttChart(props: GanttChartProps) {
       role="img"
       aria-label={label}
       className="w-full min-w-0"
-      style={{ height: chartHeight(lanes.names.length) }}
+      style={{ height: chartHeight(lanes.names.length, slider) }}
     />
   );
 }

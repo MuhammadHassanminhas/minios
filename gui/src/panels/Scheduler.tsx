@@ -1,12 +1,14 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
+import { Compare } from "@/components/gantt/compare";
 import { GanttView } from "@/components/gantt/gantt-view";
 import { Empty, ErrorText, Field, RunButton, Section } from "@/components/kit/kit";
 import { useRun } from "@/components/kit/run";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api, type ScheduleResult } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -15,7 +17,7 @@ const COLUMNS = ["CT", "TAT", "WT", "RT"] as const;
 const HEAD = "sticky top-0 border-b bg-card px-3 py-1.5 font-sans text-xs font-medium text-muted-foreground";
 const CELL = "px-3 py-1 text-right";
 
-export function runLabel(result: ScheduleResult) {
+function runLabel(result: ScheduleResult) {
   return result.quantum === null ? result.algo : `${result.algo} ${result.quantum}`;
 }
 
@@ -60,7 +62,7 @@ function Metrics({ result }: { result: ScheduleResult }) {
   );
 }
 
-export function SingleRun() {
+function SingleRun() {
   const ids = { algo: useId(), quantum: useId() };
   const [algo, setAlgo] = useState("fcfs");
   const [quantum, setQuantum] = useState("4");
@@ -166,5 +168,18 @@ export function SingleRun() {
 }
 
 export default function Scheduler() {
-  return <SingleRun />;
+  return (
+    <Tabs defaultValue="run" className="gap-4">
+      <TabsList>
+        <TabsTrigger value="run">Run</TabsTrigger>
+        <TabsTrigger value="compare">Compare</TabsTrigger>
+      </TabsList>
+      <TabsContent value="run" forceMount className="data-[state=inactive]:hidden">
+        <SingleRun />
+      </TabsContent>
+      <TabsContent value="compare" forceMount className="data-[state=inactive]:hidden">
+        <Compare />
+      </TabsContent>
+    </Tabs>
+  );
 }
