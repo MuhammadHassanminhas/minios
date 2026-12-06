@@ -81,3 +81,19 @@ The project is divided into the following major modules:
 - **Benchmarking:** Evaluates scheduling performance through workload analysis.
 - **Policy Advisor:** Provides insights based on scheduling and system performance.
 
+
+  ## Features Description
+
+MiniOS provides the following features:
+
+1. Interactive shell for executing operating system commands.
+2. Process table and process management simulation.
+3. CPU scheduling algorithms with Gantt chart representation.
+4. Multithreaded synchronization experiments.
+5. Race condition demonstration with and without locks.
+6. Banker's algorithm for deadlock avoidance.
+7. Contiguous memory allocation simulation.
+8. Paging and logical-to-physical address translation.
+9. Scheduling benchmark and performance analysis.
+10. Policy advisor for analyzing scheduling decisions.
+
