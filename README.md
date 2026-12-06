@@ -64,6 +64,20 @@ ALL_ATE: 5 of 5
 - `probe` works only on Linux; its numbers depend on the machine and load at the time of the run. `--policy rr`
   needs root (or `ulimit -r` > 0); without it the probe stop with `ERR E11` before any workload run and writes no files.
 - Live `sync` logs and `--animate` replays started from the Terminal panel print in the shell that runs `gui`; the panel shows the command's returned output.
-- 
-- 
+
+
+  ## System Architecture
+
+MiniOS follows a modular architecture in which each component performs a specific operating system-related task.
+
+The project is divided into the following major modules:
+
+- **Shell Module:** Provides an interactive command-line interface.
+- **Process Management:** Maintains and manages process information.
+- **CPU Scheduling:** Simulates different CPU scheduling algorithms.
+- **Synchronization:** Demonstrates multithreading and synchronization concepts.
+- **Banker's Algorithm:** Checks system resource allocation and safe states.
+- **Memory Management:** Simulates contiguous memory allocation and paging.
+- **Benchmarking:** Evaluates scheduling performance through workload analysis.
+- **Policy Advisor:** Provides insights based on scheduling and system performance.
 
