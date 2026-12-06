@@ -56,7 +56,7 @@ ALL_ATE: 5 of 5
 
 
 
-## Known limitations
+## Known limitations 
 
 - The scheduler is  tick simulator: context switches are counted but cost No time.
 - The race demo call  empty function between reading and writing the counter. Plain `counter += 1` lost no
