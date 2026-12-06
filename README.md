@@ -62,7 +62,7 @@ ALL_ATE: 5 of 5
 - The race demo calls  empty function between reading and writing the counter. Plain `counter += 1` lost no
   update on CPython 3.10–3.14 in our measurements, because the interpreter switches threads only at certain points.
 - `probe` works only on Linux; its numbers depend on the machine and load at the time of the run. `--policy rr`
-  needs root (or `ulimit -r` > 0); without it the probe stops with `ERR E11` before any workload runs and writes no files.
+  needs root (or `ulimit -r` > 0); without it the probe stops with `ERR E11` before any workload run and writes no files.
 - Live `sync` logs and `--animate` replays started from the Terminal panel print in the shell that runs `gui`; the panel shows the command's returned output.
 - This is the final form
 - 
