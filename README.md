@@ -97,3 +97,15 @@ MiniOS provides the following features:
 9. Scheduling benchmark and performance analysis.
 10. Policy advisor for analyzing scheduling decisions.
 
+
+    ## Technologies Used
+
+The MiniOS project uses the following technologies:
+
+- **Python 3.10+:** Main programming language.
+- **Pandas:** Data processing and benchmark analysis.
+- **Matplotlib:** Data visualization and performance graphs.
+- **Python Threading:** Multithreading and synchronization experiments.
+- **Linux `/proc`:** Process information for the system probe.
+- **Git and GitHub:** Version control and project collaboration.
+
