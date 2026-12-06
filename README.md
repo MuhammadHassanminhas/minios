@@ -122,3 +122,37 @@ Through the development of MiniOS, the project demonstrates practical understand
 - **Linux `/proc`:** Process information for the system probe.
 - **Git and GitHub:** Version control and project collaboration.
 
+
+## Installation Guide
+
+### Prerequisites
+
+- Python 3.10 or newer
+- Git
+- Linux (required for the system probe)
+
+### Steps
+
+**1. Clone the repository**
+
+```bash
+git clone YOUR_REPOSITORY_URL
+```
+
+**2. Navigate to the project directory**
+
+```bash
+cd MiniOS
+```
+
+**3. Install analysis dependencies**
+
+```bash
+python3 -m pip install -r requirements-analysis.txt
+```
+
+**4. Run the project**
+
+Use the project's main Python entry point to launch the MiniOS shell.
+
+**Note:** The core MiniOS modules use Python's standard library. The analysis dependencies are required only for benchmark analysis.
