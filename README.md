@@ -105,6 +105,19 @@ The MiniOS project uses the following technologies:
 - **Python 3.10+:** Main programming language.
 - **Pandas:** Data processing and benchmark analysis.
 - **Matplotlib:** Data visualization and performance graphs.
+
+  ## Learning Outcomes
+
+Through the development of MiniOS, the project demonstrates practical understanding of fundamental operating system concepts.
+
+- Understanding process management and CPU scheduling.
+- Learning how scheduling algorithms affect system performance.
+- Understanding race conditions, locks, and thread synchronization.
+- Applying Banker's algorithm for deadlock avoidance.
+- Understanding memory allocation and paging mechanisms.
+- Exploring logical and physical address translation.
+- Learning how to benchmark and analyze system performance.
+- Developing practical Python programming and modular software development skills.
 - **Python Threading:** Multithreading and synchronization experiments.
 - **Linux `/proc`:** Process information for the system probe.
 - **Git and GitHub:** Version control and project collaboration.
