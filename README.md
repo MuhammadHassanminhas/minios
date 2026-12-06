@@ -58,7 +58,7 @@ ALL_ATE: 5 of 5
 
 ## Known limitations
 
-- The scheduler is  tick simulator: context switches are counted but cost no time.
+- The scheduler is  tick simulator: context switches are counted but cost No time.
 - The race demo calls  empty function between reading and writing the counter. Plain `counter += 1` lost no
   update on CPython 3.10–3.14 in our measurements, because the interpreter switches threads only at certain points.
 - `probe` works only on Linux; its numbers depend on the machine and load at the time of the run. `--policy rr`
