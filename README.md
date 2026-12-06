@@ -1,8 +1,8 @@
 # MiniOS
 
 A small operating-system simulator and lab in Python: a shell with a process table, a CPU-scheduling simulator,
-a real multithreaded synchronization lab, the Banker's algorithm, contiguous memory and paging, a Linux process
-experiment, a scheduling benchmark with analysis, and a policy advisor.
+a real multithreaded synchronization lab, the Banker's algorithm, contiguous memory and paging a Linux process
+experiment, a scheduling benchmark with analysis, and a policy advisor
 
 ## Requirements
 
